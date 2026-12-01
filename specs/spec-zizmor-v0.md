@@ -241,16 +241,26 @@ git-serious owns github_core's). The reason is that the finding set is a propert
 its pin, not of any one product's page: a zizmor bump changes what is true here even when no
 workflow changed, and no consumer is positioned to know that. Because the schedule is independent of github_core's collection, the run guards its own
 freshness: it records the github_core `collection_job` (and batch) whose rows it read, and a fire
-that finds a github_core collection job active is finalized as *skipped* with that reason rather than
-scanning rows mid-write.
+that finds a github_core collection job active (`status = running`, queued or executing) is
+finalized as *skipped* with that reason rather than scanning rows mid-write. The provenance it
+records is the most recent github_core job that closed `complete` and concluded `complete`.
+
+The collector reports through the run context core hands it (`run(self, ctx)`,
+`req-tap-cares-run-report`). A skipped fire declares no scopes: it was asked to do nothing, so its
+job concludes `complete`, with the skip named in its summary and an info entry. Any other run
+declares one scope, `surface:github-workflows`, and ends it `complete` when its batch lands. A run
+that discards its scan because a github_core collection started while it read ends that scope
+`not_attempted` with reason `upstream_collection_raced`, so the job concludes `failed` /
+`scope_failed` while its status is `complete`: the audit it began did not land, and no run node is
+created.
 
 #### Acceptance Criteria
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
 | req-zizmor-trigger-1 | Seeded Schedule Fires | Implemented | After seeding, the schedule node exists with the default cron, and a tick at a matching slot creates a `ScheduleFire` that runs the collector. | |
-| req-zizmor-trigger-2 | Fires Unattended | Implemented | A scheduler tick at a matching slot produces a `ScheduleFire` (`TRIGGERED`), a `CollectionJob` that reaches `SUCCESSFUL`, and a run node carrying its counts — *observed* 2026-09-10: 155 findings from 77 evaluated workflows, outcome `ok`. | Re-scoped from the withdrawn corpus boot record (`req-zizmor-record`) to the schedule itself, which is what actually fires. A schedule that exists but has not been seen firing is a declaration that is false until proven. |
-| req-zizmor-trigger-3 | Skips While Upstream Writes | Implemented | With a github_core collection job active, a scheduled fire finalizes as skipped naming that job; no run node is created. | |
+| req-zizmor-trigger-2 | Fires Unattended | Implemented | A scheduler tick at a matching slot produces a `ScheduleFire` (`TRIGGERED`), a `CollectionJob` that closes `complete` and concludes `complete`, and a run node carrying its counts — *observed* 2026-09-10: 155 findings from 77 evaluated workflows, outcome `ok`. | Re-scoped from the withdrawn corpus boot record (`req-zizmor-record`) to the schedule itself, which is what actually fires. A schedule that exists but has not been seen firing is a declaration that is false until proven. |
+| req-zizmor-trigger-3 | Skips While Upstream Writes | Implemented | With a github_core collection job active, a scheduled fire finalizes as skipped naming that job, declaring no scopes, so its job concludes `complete`; no run node is created. | |
 | req-zizmor-trigger-4 | Source Recorded | Implemented | Every run names the github_core collection job it read. | Provenance, not only timing. |
 
 ### The Corpus Proof

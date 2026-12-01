@@ -24,11 +24,12 @@ from pathlib import Path
 
 import pytest
 from django.utils import timezone
-from tap_plugin.zizmor.collectors.zizmor_collector.collector import ZizmorCollector
+from tap_plugin.zizmor.collectors.zizmor_collector.collector import WORKFLOWS_SCOPE, ZizmorCollector
 from tap_plugin.zizmor.models.run import ZizmorRun
 
 from tap_cares.collectors.config import CollectorConfig
-from tap_cares.models import CollectionJob, CollectionJobStatus
+from tap_cares.models import CollectionJob
+from tap_cares.run_context import CollectionContext
 from tap_cares.registry import NAMESPACE_COLLECTOR
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_node
@@ -69,8 +70,11 @@ def test_the_schedule_edge_points_from_the_schedule_node() -> None:
     assert edge["entity"]["entity_type"] == "edge"
 
 
-def _seed_upstream_job(status: str) -> str:
-    """One github_core collection job in the given state, linked to its collector."""
+def _seed_upstream_job(status: str, *, task_started: bool = True) -> str:
+    """One github_core collection job in the given state, linked to its collector.
+
+    A `running` job with `task_started=False` is one still queued (req-tap-cares-run-collection-job).
+    """
     collector_uuid = uuid.uuid5(NAMESPACE_COLLECTOR, UPSTREAM_KEY)
     Entity.objects.get_or_create(
         id=collector_uuid,
@@ -83,8 +87,10 @@ def _seed_upstream_job(status: str) -> str:
         entity=job_entity,
         name=f"github_core collection ({status})",
         status=status,
+        conclusion="complete" if status == "complete" else "",
         started_at=timezone.now(),
-        finished_at=timezone.now() if status == CollectionJobStatus.SUCCESSFUL else None,
+        task_started_at=timezone.now() if task_started else None,
+        finished_at=timezone.now() if status == "complete" else None,
     )
     Edge.objects.create(
         entity=Entity.objects.create(id=uuid.uuid7(), entity_type="edge", name="HAS_COLLECTION_JOB", dimensions={}),
@@ -100,33 +106,41 @@ def _collector() -> ZizmorCollector:
     return ZizmorCollector(CollectorConfig(collector_entity_id=uuid.uuid7(), collection_job_entity_id=uuid.uuid7()))
 
 
-@pytest.mark.parametrize("status", [CollectionJobStatus.RUNNING, CollectionJobStatus.READY])
-def test_a_fire_while_github_core_is_writing_creates_no_run_node(db: None, status: str) -> None:
+def _context(collector: ZizmorCollector) -> CollectionContext:
+    """The run context core would hand the collector (req-tap-cares-run-report)."""
+    return CollectionContext(collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor")
+
+
+@pytest.mark.parametrize("task_started", [True, False])
+def test_a_fire_while_github_core_is_writing_creates_no_run_node(db: None, task_started: bool) -> None:
     """req-zizmor-trigger-3: skipped means NO run, not a run recorded as skipped.
 
-    READY counts as in flight: the job row exists and its task is queued, so rows may begin landing
-    at any moment.
+    A queued job counts as in flight: the job row exists and its task is queued, so rows may begin
+    landing at any moment.
     """
-    active = _seed_upstream_job(status)
+    active = _seed_upstream_job("running", task_started=task_started)
 
     collector = _collector()
-    collector.run()
+    ctx = _context(collector)
+    collector.run(ctx)
 
     assert ZizmorRun.objects.count() == 0, "a skipped fire must leave no run node claiming coverage"
-    assert active in collector.summary
-    codes = {entry["message_code"] for entry in collector.results["info"]}
+    assert active in ctx.report.summary
+    codes = {entry["message_code"] for entry in ctx.report.entries("info")}
     assert "UPSTREAM_COLLECTION_ACTIVE" in codes
-    assert not collector.results["error"], "skipping is a normal outcome, not a failure"
+    assert not ctx.report.entries("error"), "skipping is not an error"
+    assert ctx.report.declared == "none", "a skip is asked to do nothing, and says so"
 
 
 def test_the_skip_names_the_job_that_caused_it(db: None) -> None:
     """An unexplained skip is a coverage gap nobody can act on."""
-    active = _seed_upstream_job(CollectionJobStatus.RUNNING)
+    active = _seed_upstream_job("running")
 
     collector = _collector()
-    collector.run()
+    ctx = _context(collector)
+    collector.run(ctx)
 
-    recorded = [e for e in collector.results["info"] if e["message_code"] == "UPSTREAM_COLLECTION_ACTIVE"]
+    recorded = [e for e in ctx.report.entries("info") if e["message_code"] == "UPSTREAM_COLLECTION_ACTIVE"]
     assert recorded, "the skip must be recorded, not silent"
     assert recorded[0]["message_data"]["github_core_collection_job"] == active
 
@@ -137,7 +151,7 @@ def test_a_completed_upstream_collection_does_not_block_a_run(db: None) -> None:
     A stale-but-quiet grid is safe to audit; blocking on age would stop the collector forever on an
     instance whose github_core collection has finished for good.
     """
-    _seed_upstream_job(CollectionJobStatus.SUCCESSFUL)
+    _seed_upstream_job("complete")
 
     collector = _collector()
     assert collector._active_upstream_job() is None
@@ -146,7 +160,7 @@ def test_a_completed_upstream_collection_does_not_block_a_run(db: None) -> None:
 def test_a_run_that_proceeds_names_the_collection_it_read(db: None) -> None:
     """req-zizmor-trigger-4, asserted rather than assumed: the model refuses a completed run whose
     `source_collection_job` is empty, so this proves the collector populates it."""
-    job = _seed_upstream_job(CollectionJobStatus.SUCCESSFUL)
+    job = _seed_upstream_job("complete")
 
     assert ZizmorCollector._latest_upstream_job() == job
 
@@ -160,7 +174,7 @@ def test_an_upstream_collection_that_starts_mid_run_discards_the_scan(db: None) 
     number one the run can stand behind; discarding a completed offline pass is the cheap side of
     that trade.
     """
-    _seed_upstream_job(CollectionJobStatus.SUCCESSFUL)  # lets the run start
+    _seed_upstream_job("complete")  # lets the run start
     # A workflow with real YAML, so the run gets past collection and all the way to landing —
     # which is the only place the race can be observed.
     created = create_node(
@@ -183,13 +197,15 @@ def test_an_upstream_collection_that_starts_mid_run_discards_the_scan(db: None) 
     def _racing() -> str | None:
         calls.append(1)
         # Clear on the way in; a collection appears by the time we are ready to land.
-        return None if len(calls) == 1 else _seed_upstream_job(CollectionJobStatus.RUNNING)
+        return None if len(calls) == 1 else _seed_upstream_job("running")
 
     collector._active_upstream_job = _racing  # type: ignore[method-assign]
-    collector.run()
+    ctx = _context(collector)
+    collector.run(ctx)
 
     assert ZizmorRun.objects.count() == 0, "a raced run must land nothing at all"
-    codes = {e["message_code"] for e in collector.results["info"]}
+    codes = {e["message_code"] for e in ctx.report.entries("info")}
     assert "UPSTREAM_COLLECTION_RACED" in codes
-    assert not collector.results["error"], "losing a race is a normal outcome, not a failure"
+    assert not ctx.report.entries("error"), "losing a race is not an error"
+    assert ctx.report.declared_scopes() == [WORKFLOWS_SCOPE], "the audit it began is declared, then not attempted"
     assert real_check is not None

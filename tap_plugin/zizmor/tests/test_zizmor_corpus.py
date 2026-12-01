@@ -48,7 +48,8 @@ from tap_plugin.zizmor.models.finding import ZizmorFinding
 from tap_plugin.zizmor.models.run import ZizmorRun
 
 from tap_cares.collectors.config import CollectorConfig
-from tap_cares.models import CollectionJob, CollectionJobStatus
+from tap_cares.models import CollectionJob
+from tap_cares.run_context import CollectionContext
 from tap_cares.registry import NAMESPACE_COLLECTOR
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_node
@@ -172,7 +173,8 @@ def _seed_upstream_collection() -> None:
     CollectionJob.objects.create(
         entity=job_entity,
         name="seeded github_core collection",
-        status=CollectionJobStatus.SUCCESSFUL,
+        status="complete",
+        conclusion="complete",
         finished_at=timezone.now(),
     )
     Edge.objects.create(
@@ -221,7 +223,9 @@ def collected(db: None) -> Collected:
     collector = ZizmorCollector(
         CollectorConfig(collector_entity_id=uuid.uuid7(), collection_job_entity_id=uuid.uuid7())
     )
-    collector.run()
+    ctx = CollectionContext(collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor")
+    collector.run(ctx)
+    assert ctx.report.declared == "declared" and ctx.report.error_count() == 0, ctx.report.entries("error")
 
     run = ZizmorRun.objects.order_by("-started_at").first()
     assert run is not None, "the collector completed without landing a run node"
