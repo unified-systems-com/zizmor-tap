@@ -30,8 +30,8 @@ from tap_plugin.zizmor.models.run import ZizmorRun
 
 from tap_cares.collectors.config import CollectorConfig
 from tap_cares.models import CollectionJob
-from tap_cares.run_context import CollectionContext
 from tap_cares.registry import NAMESPACE_COLLECTOR
+from tap_cares.run_context import CollectionContext
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_node
 
