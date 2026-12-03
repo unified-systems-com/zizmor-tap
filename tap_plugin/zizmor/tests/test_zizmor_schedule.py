@@ -4,10 +4,11 @@ req-zizmor-trigger (`specs/spec-zizmor-v0.md`).
 
 Two independent things are asserted here, and they fail for different reasons.
 
-The **bundle** is a declaration: a schedule node targeting this collector, at a cadence somebody
-chose. Its one hard requirement is that the `SCHEDULED_TARGET` edge resolves to the collector's
-DERIVED entity id — a hardcoded id that drifts from the registry dangles, and boot population then
-aborts on every fresh spawn.
+The **bundle** is a declaration: a schedule node targeting this collector's run configuration, at
+a cadence somebody chose. Its one hard requirement is that the `SCHEDULED_TARGET` edge resolves to
+the one not_configurable configuration this plugin seeds, whose `CONFIGURES` edge names the
+collector by natural key (req-tap-cares-runconfig-selection-1, req-tap-cares-runconfig-seed-guard).
+A target that drifts dangles, and boot preflight then refuses every fresh spawn.
 
 The **guard** is behaviour: a fire that lands while github_core is still writing must skip and
 create no run node at all. Not a run with `outcome="skipped"` — no run. A run node asserts that a
@@ -35,6 +36,7 @@ from tap_grid.models import Edge, Entity
 from tap_grid.services import create_node
 
 BUNDLE = Path(__file__).resolve().parent.parent / "grift" / "schedule.grift.json"
+RUN_CONFIGURATION_BUNDLE = Path(__file__).resolve().parent.parent / "grift" / "run-configuration.grift.json"
 UPSTREAM_KEY = "github_core:github_core"
 
 
@@ -42,12 +44,29 @@ def _bundle() -> dict:
     return json.loads(BUNDLE.read_text(encoding="utf-8"))
 
 
-def test_the_schedule_targets_this_collectors_derived_id() -> None:
-    """A hardcoded target that drifts from the registry dangles and breaks every fresh spawn."""
+def test_the_schedule_targets_this_collectors_run_configuration() -> None:
+    """A schedule targets a run configuration, never the collector (req-tap-cares-runconfig-selection-1)."""
     edges = _bundle()["batches"][0]["edges"]
     target = next(e["edge"]["to_entity_id"] for e in edges if e["edge"]["edge_type"] == "SCHEDULED_TARGET")
 
-    assert target == str(uuid.uuid5(NAMESPACE_COLLECTOR, "zizmor:zizmor"))
+    config_batch = json.loads(RUN_CONFIGURATION_BUNDLE.read_text(encoding="utf-8"))["batches"][0]
+    (config,) = config_batch["nodes"]
+    assert config["entity"]["entity_type"] == "run_configuration"
+    assert config["node"]["configurability"] == "not_configurable"
+    assert target == config["entity"]["entity_id"]
+    (configures,) = config_batch["edges"]
+    assert configures["edge"]["edge_type"] == "CONFIGURES"
+    assert configures["edge"]["from_entity_id"] == target
+    assert configures["edge"]["to_key"] == {"entity_type": "collector", "key": {"collector_registry": "zizmor:zizmor"}}
+
+
+def test_the_seeded_configurations_pass_core_seed_guard() -> None:
+    """The check boot preflight runs over a profile's seeds (req-tap-cares-runconfig-seed-guard)."""
+    from django.apps import apps
+
+    from tap_cares.seed_guard import seed_problems
+
+    assert seed_problems([apps.get_app_config("zizmor")]) == []
 
 
 def test_the_schedule_node_is_enabled_and_carries_a_cron() -> None:
@@ -103,7 +122,17 @@ def _seed_upstream_job(status: str, *, task_started: bool = True) -> str:
 
 
 def _collector() -> ZizmorCollector:
-    return ZizmorCollector(CollectorConfig(collector_entity_id=uuid.uuid7(), collection_job_entity_id=uuid.uuid7()))
+    return ZizmorCollector(
+        CollectorConfig(
+            collector_entity_id=uuid.uuid7(),
+            collection_job_entity_id=uuid.uuid7(),
+            run_configuration_entity_id=uuid.uuid7(),
+            run_configuration_history_id=1,
+            run_configuration_version=1,
+            settings={},
+            secret_ref="",
+        )
+    )
 
 
 def _context(collector: ZizmorCollector) -> CollectionContext:

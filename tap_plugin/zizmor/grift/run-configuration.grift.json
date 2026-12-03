@@ -1,0 +1,67 @@
+{
+  "metadata": {
+    "grift_version": "1",
+    "spine_version": 2,
+    "type_versions": {
+      "CONFIGURES": 1,
+      "batch": 2,
+      "collector": 2,
+      "run_configuration": 1
+    }
+  },
+  "_reserved": {},
+  "batches": [
+    {
+      "batch_entity": {
+        "entity_id": "01a2396f-bdea-7662-8c42-a3ebb992cfa4",
+        "entity_type": "batch",
+        "name": "zizmor run configuration v0",
+        "dimensions": {}
+      },
+      "batch_node": {
+        "source": "tap_plugin.zizmor.grift.run-configuration",
+        "name": "zizmor run configuration v0",
+        "description": "The zizmor collector's one not_configurable run configuration (req-tap-cares-runconfig-not-configurable-1): no settings and no secret, so the collector runs exactly as before. The seeded schedule (grift/schedule.grift.json) targets this configuration, not the collector (req-tap-cares-runconfig-selection-1)."
+      },
+      "nodes": [
+        {
+          "entity": {
+            "entity_id": "01a2396f-bdea-78aa-b584-f00a9a67d7db",
+            "entity_type": "run_configuration",
+            "name": "zizmor Collector",
+            "dimensions": {
+              "tap_cares": "run_configuration"
+            }
+          },
+          "node": {
+            "name": "zizmor Collector",
+            "description": "The zizmor collector's only configuration; nothing is configurable per run (it reads the workflow rows github_core landed, runs the pinned binary offline, and needs no credential).",
+            "configurability": "not_configurable",
+            "settings": {},
+            "seeded_by": "plugin:zizmor"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "entity": {
+            "entity_id": "01a2396f-bdea-7097-855c-a920c70318d3",
+            "entity_type": "edge",
+            "dimensions": {}
+          },
+          "edge": {
+            "edge_type": "CONFIGURES",
+            "properties": {},
+            "from_entity_id": "01a2396f-bdea-78aa-b584-f00a9a67d7db",
+            "to_key": {
+              "entity_type": "collector",
+              "key": {
+                "collector_registry": "zizmor:zizmor"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

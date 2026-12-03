@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (identity_core, git_core, compliance_core, github_core) plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population is empty: this plugin ships no GRIFT to seed. DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
+  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (github_core and its own closure: identity_core, git_core, compliance_core, computing_core, sigstore_core) plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population seeds github_core's run configuration and workflow page, then zizmor's own bundles (offline). DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
   "install": {
     "plugins": [
       {
@@ -9,8 +9,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/identity-core-tap",
-          "rev": "v0.1.9",
-          "commit": "e25ebb4200179ff0ee4b842292338eb48a5a8994"
+          "rev": "v0.2.0",
+          "commit": "3a6a695c4ef2b7f3149bd46684c6210b99d0836f"
         }
       },
       {
@@ -19,8 +19,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/git-core-tap",
-          "rev": "v0.1.4",
-          "commit": "79b1c643438e15f6c4d00afcf771d5d6a693ffac"
+          "rev": "v0.2.0",
+          "commit": "877f50940d31a39aa736ab1e52cfe76811962368"
         }
       },
       {
@@ -29,8 +29,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/compliance-core-tap",
-          "rev": "v0.8.16",
-          "commit": "b1384a29873ab244c2dc02519398bef2cde02341"
+          "rev": "v0.9.1",
+          "commit": "e7b30df7fc244888d8df07201c51ba1849b30cd0"
         }
       },
       {
@@ -39,8 +39,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/computing-core-tap",
-          "rev": "v0.11.3",
-          "commit": "df8456bba14584981826eb5ba61bce13aa46c3e9"
+          "rev": "v0.13.0",
+          "commit": "273aeb91d879758692980d1fb8e8f7ccd1e69ff8"
         }
       },
       {
@@ -49,8 +49,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/sigstore-core-tap",
-          "rev": "v0.5.5",
-          "commit": "9549773434934638bc1c487b0bf190f79a04d465"
+          "rev": "v0.6.0",
+          "commit": "f0d3e8a171cd754b0c2ea81cd1330be38888d210"
         }
       },
       {
@@ -59,8 +59,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/github-core-tap",
-          "rev": "v0.14.4",
-          "commit": "64dd1aee497c9de3293394b3d84bc3fe12398b27"
+          "rev": "v0.15.2",
+          "commit": "ab15d8dd4b6d22c140747c21b78cb2af0ba1cd71"
         }
       },
       {
@@ -80,6 +80,13 @@
       {
         "type": "seed-plugin",
         "plugin": "github_core",
+        "bundle": "run_configuration",
+        "enabled": true,
+        "note": "TAP 0.6 seed rule (req-tap-cares-runconfig-seed-guard-3): a profile that seeds github_core must seed exactly one run configuration for each of its not-configurable collectors, and boot pulls none in on its own. Its run configurations only; nothing reaches the network."
+      },
+      {
+        "type": "seed-plugin",
+        "plugin": "github_core",
         "bundle": "workflow-page",
         "enabled": true,
         "note": "zizmor's workflow page mounts github_core's anatomy panel by edge; the panel must exist before zizmor's pages seed. Only the workflow page — the repo-landing bundle stays out."
@@ -88,7 +95,7 @@
         "type": "seed-plugin",
         "plugin": "zizmor",
         "enabled": true,
-        "note": "zizmor's own pages and schedule."
+        "note": "zizmor's own pages, dimension, run configuration and the schedule that targets it."
       }
     ]
   },

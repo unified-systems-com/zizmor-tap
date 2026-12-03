@@ -221,7 +221,15 @@ def collected(db: None) -> Collected:
     workflows[NO_YAML_PATH] = _seed_workflow(path=NO_YAML_PATH, raw_yaml=None, workflow_id=999_999)
 
     collector = ZizmorCollector(
-        CollectorConfig(collector_entity_id=uuid.uuid7(), collection_job_entity_id=uuid.uuid7())
+        CollectorConfig(
+            collector_entity_id=uuid.uuid7(),
+            collection_job_entity_id=uuid.uuid7(),
+            run_configuration_entity_id=uuid.uuid7(),
+            run_configuration_history_id=1,
+            run_configuration_version=1,
+            settings={},
+            secret_ref="",
+        )
     )
     ctx = CollectionContext(collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor")
     collector.run(ctx)

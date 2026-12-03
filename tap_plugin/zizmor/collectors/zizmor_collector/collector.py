@@ -39,7 +39,7 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID
 
 from django.db.models import Q
@@ -53,6 +53,7 @@ from tap_plugin.zizmor.collectors.zizmor_collector.decompose import DecomposedFi
 from tap_plugin.zizmor.collectors.zizmor_collector.errors import ZizmorCollectorError
 from tap_plugin.zizmor.models.finding import ZizmorFinding
 
+from tap_cares import NOT_CONFIGURABLE
 from tap_cares.collectors.base import CollectorBase
 from tap_cares.models import CollectionJob
 from tap_cares.run_report import Scope
@@ -102,6 +103,16 @@ WORKFLOWS_SCOPE = Scope("surface", "github-workflows")
 
 class ZizmorCollector(CollectorBase):
     """Read the grid's workflow YAML, run the pinned scanner offline, land one GRIFT batch."""
+
+    #: The run-configuration declaration core requires of every collector class (TAP 0.6.0,
+    #: req-tap-cares-runconfig-schema). Nothing is configurable per run: the input is whatever
+    #: workflow rows github_core landed, the scanner is the pinned binary, and there is no credential.
+    #: So the collector has exactly one configuration, the one grift/run-configuration.grift.json
+    #: seeds, and the seeded schedule targets it. One run at a time: two overlapping audits would
+    #: race each other's first-sighting reads (known_since) and land the same findings twice.
+    RUN_CONFIGURATION = NOT_CONFIGURABLE
+    OVERLAP_WITHIN_CONFIGURATION: ClassVar[bool] = False
+    OVERLAP_ACROSS_CONFIGURATIONS: ClassVar[bool] = False
 
     def _abort(self, ctx: CollectionContext, site: str, code: str, message: str, **data: Any) -> None:
         ctx.report.error(site, code, message, message_data=data)

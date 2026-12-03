@@ -13,12 +13,10 @@ with no node, here or in an owner's seed, fails this test.
 """
 
 import ast
-import importlib
 import importlib.util
 import json
 import uuid
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -33,7 +31,8 @@ FOREIGN = {
     "github.owner": ("github_core", "01a1e4f0-dcff-735e-a647-6b9f901912f4"),
     "github.repo": ("github_core", "01a1e4f0-dd43-7768-96c4-7ab130e2dfe1"),
 }
-# Retired on 2026-09-20 in favour of git.host (github-core-tap#168); migration 0002 renames it on old rows.
+# Retired on 2026-09-20 in favour of git.host (github-core-tap#168). The rename of old rows went with the pre-0.6
+# migration chain (0002_rename_github_platform_to_git_host): a database from before the reset is reloaded.
 RETIRED = "github.platform"
 
 
@@ -95,49 +94,3 @@ def test_a_foreign_key_is_declared_by_its_owner() -> None:
     if behind:
         pytest.skip(f"installed owners predate these Dimension nodes: {', '.join(behind)}")
 
-
-def _legacy_row(entity_type: str, name: str, dimensions: dict[str, str]):
-    """A spine row carrying a name-keyed dimensions map, as rows written before core's reshape do. The map is set
-    with a queryset update: core main refuses a retired key on save, and an old row never went through that save."""
-    from tap_grid.models import Entity
-
-    row = Entity.objects.create(entity_type=entity_type, name=name)
-    Entity.objects.filter(pk=row.pk).update(dimensions=dimensions)
-    return row
-
-
-@pytest.mark.django_db
-@pytest.mark.spec("req-zizmor-finding-4")
-def test_the_migration_renames_the_retired_key_on_zizmor_rows_only() -> None:
-    from django.db import connection
-
-    migration = importlib.import_module("tap_plugin.zizmor.migrations.0002_rename_github_platform_to_git_host")
-    old = {RETIRED: "github.com", "github.surface": "actions"}
-    ours = _legacy_row("zizmor__finding", "f", dict(old))
-    both = _legacy_row("zizmor__run", "r", {RETIRED: "github.com", "git.host": "ghe.example"})
-    theirs = _legacy_row("github_core__github_workflow", "w", dict(old))
-    # An edge's spine row is entity_type "edge"; whose edge it is lives on tap_edge.edge_type.
-    our_edge = _legacy_row("edge", "e1", dict(old))
-    their_edge = _legacy_row("edge", "e2", dict(old))
-    with connection.cursor() as cursor:
-        for edge, edge_type in ((our_edge, "FLAGS_WORKFLOW__zizmor"), (their_edge, "DEFINES_JOB__github_core")):
-            cursor.execute(
-                "INSERT INTO tap_edge (flip_map, edge_type, properties, entity_id, from_entity_id, to_entity_id)"
-                " VALUES ('{}', %s, '{}', %s, %s, %s)",
-                [edge_type, edge.pk, ours.pk, theirs.pk],
-            )
-    for _ in range(2):  # a second run changes nothing
-        migration.rename_platform(None, SimpleNamespace(connection=connection))
-    for row in (ours, both, theirs, our_edge, their_edge):
-        row.refresh_from_db()
-    new = {"git.host": "github.com", "github.surface": "actions"}
-    assert ours.dimensions == new and our_edge.dimensions == new
-    assert both.dimensions == {"git.host": "ghe.example"}, "a row that already carries git.host keeps that value"
-    assert theirs.dimensions == old and their_edge.dimensions == old, "another plugin's rows are not zizmor's to change"
-
-    migration.restore_platform(None, SimpleNamespace(connection=connection))
-    for row in (ours, both, theirs, our_edge, their_edge):
-        row.refresh_from_db()
-    assert ours.dimensions == old and our_edge.dimensions == old, "the reverse puts the old key back"
-    assert both.dimensions == {RETIRED: "ghe.example"}
-    assert theirs.dimensions == old and their_edge.dimensions == old
