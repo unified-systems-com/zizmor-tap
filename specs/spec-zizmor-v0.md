@@ -19,6 +19,7 @@
 | Pages | `req-zizmor-page-landing`, `req-zizmor-page-run`, `req-zizmor-page-finding`; one requirement per panel type (`req-zizmor-panel-*`) |
 | Persona | Fixed `auditor` in v0, recorded on every run and finding; configurable = `req-zizmor-persona` (Backlog, tap#308 / tap#310) |
 | Boot records | `ci` (in-package, `req-boot-bootstrap-ci-record`) and `ci/nightly.boot.json`. The corpus proof is a TEST, not a seeded record — `req-zizmor-record` |
+| Requires | tap `>=0.6.4` (the run report, `req-tap-cares-run-report`; the 0.6.0 migration reset and run configurations) and github_core `>=0.15.2`, its first release on the run report — see [Migrations And Core Floor](#migrations-and-core-floor) |
 
 **Entry points**
 
@@ -231,9 +232,18 @@ Status: `Proposed`
 
 The collector runs on its **own schedule**: this plugin's GRIFT
 (`tap_plugin/zizmor/grift/schedule.grift.json`, declared under `[grift]`) seeds a tap_cares
-`schedule` node targeting `zizmor:zizmor` (default cron `23 */6 * * *`, off the hour so it does not
+`schedule` node whose `SCHEDULED_TARGET` is the collector's one run configuration (default cron `23 */6 * * *`, off the hour so it does not
 pile onto the top-of-hour scheduler tick; user-editable, since `Schedule` is user-creatable per
 `req-tap-cares-scheduler-model-6`).
+
+**The schedule targets a run configuration, not the collector** (`req-tap-cares-runconfig-selection-1`,
+TAP 0.6.0). Nothing about a zizmor run is configurable — its input is whatever workflow rows
+github_core landed, the scanner is the pinned binary, and there is no credential — so
+`ZizmorCollector` declares `RUN_CONFIGURATION = NOT_CONFIGURABLE` with no overlap within or across
+configurations (two overlapping audits would race each other's first-sighting reads and land the
+same findings twice). `grift/run-configuration.grift.json` seeds its one `not_configurable`
+configuration, `CONFIGURES` the collector by natural key (`collector_registry = zizmor:zizmor`),
+and the schedule's edge points at that configuration (`req-tap-cares-runconfig-seed-guard`).
 
 The schedule is owned by this plugin rather than by a consumer — a deliberate departure from the
 estate norm that the *consumer* declares a collector's schedule (samsite owns aws_core's,
@@ -258,7 +268,7 @@ created.
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
-| req-zizmor-trigger-1 | Seeded Schedule Fires | Implemented | After seeding, the schedule node exists with the default cron, and a tick at a matching slot creates a `ScheduleFire` that runs the collector. | |
+| req-zizmor-trigger-1 | Seeded Schedule Fires | Implemented | After seeding, the schedule node exists with the default cron, its `SCHEDULED_TARGET` is the plugin's one seeded `not_configurable` run configuration, that configuration `CONFIGURES` `zizmor:zizmor` by natural key, the seeds pass core's seed guard, and a tick at a matching slot creates a `ScheduleFire` that runs the collector with that configuration. | Bundle shape and seed guard asserted by `test_zizmor_schedule.py`. |
 | req-zizmor-trigger-2 | Fires Unattended | Implemented | A scheduler tick at a matching slot produces a `ScheduleFire` (`TRIGGERED`), a `CollectionJob` that closes `complete` and concludes `complete`, and a run node carrying its counts — *observed* 2026-09-10: 155 findings from 77 evaluated workflows, outcome `ok`. | Re-scoped from the withdrawn corpus boot record (`req-zizmor-record`) to the schedule itself, which is what actually fires. A schedule that exists but has not been seen firing is a declaration that is false until proven. |
 | req-zizmor-trigger-3 | Skips While Upstream Writes | Implemented | With a github_core collection job active, a scheduled fire finalizes as skipped naming that job, declaring no scopes, so its job concludes `complete`; no run node is created. | |
 | req-zizmor-trigger-4 | Source Recorded | Implemented | Every run names the github_core collection job it read. | Provenance, not only timing. |
@@ -374,7 +384,7 @@ never a shape derived from the absence of a finding.
 | req-zizmor-finding-1 | Provenance Complete | Implemented | Every landed finding has non-empty `audit_id`, `severity`, `confidence`, `scanner_version` and `observed_at`, an edge from its run, and an edge to exactly one workflow. | |
 | req-zizmor-finding-2 | Job Resolution Honest | Implemented | A finding whose location names a job that exists on the grid gets `FLAGS_JOB`; one whose job cannot be resolved gets no job edge and records why in `tags`. | |
 | req-zizmor-finding-3 | Neutral Shape Recorded | Proposed | The model docstring and domain article carry the compliance-node note and name the two Backlog requirements that will force the design. | |
-| req-zizmor-finding-4 | Scoped By `git.host`, Old Rows Renamed | Implemented | Every dimension key the plugin writes has a declared Dimension node: `zizmor.scanner_version` in this plugin's own seed under a pinned id, and each inherited key (`git.host`, `github.owner`, `github.repo`, `github.surface`, `github.observation`) in the seed of the plugin that owns it. The retired `github.platform` key is written nowhere. Migration `0002_rename_github_platform_to_git_host` renames it to `git.host` on zizmor's own node and edge rows, keeps an existing `git.host` value, changes no other plugin's rows, and changes nothing on a second run. | github_core retired `github.platform` on 2026-09-20 (`github-core-tap#168`). Asserted by `test_zizmor_dimension_seed.py`. |
+| req-zizmor-finding-4 | Scoped By `git.host`, Old Rows Renamed | Implemented | Every dimension key the plugin writes has a declared Dimension node: `zizmor.scanner_version` in this plugin's own seed under a pinned id, and each inherited key (`git.host`, `github.owner`, `github.repo`, `github.surface`, `github.observation`) in the seed of the plugin that owns it. The retired `github.platform` key is written nowhere. | github_core retired `github.platform` on 2026-09-20 (`github-core-tap#168`). Asserted by `test_zizmor_dimension_seed.py`. The rename of old rows (`0002_rename_github_platform_to_git_host`) went with the pre-0.6 migration chain; a database from before the reset is reloaded, never migrated ([Migrations And Core Floor](#migrations-and-core-floor)). |
 
 ### Runs Are First-Class
 ----
@@ -817,14 +827,36 @@ real org collection (24 repositories, *observed* 2026-09-10) **40 of 117 workflo
 `raw_yaml`** — collected by github_core, but with no body to scan. That is neither `skipped` nor
 clean, and `ZizmorRun.workflows_no_yaml` already treated it as its own state.
 
+## Migrations And Core Floor
+
+The plugin requires tap `>=0.6.4` (`requires_tap` in `tap-plugin.toml`). tap 0.6.0 restarted every
+migration chain at one `0001_baseline` generated from the models (tap#1397), and its schema floor
+preflight refuses a plugin that carries migrations with no `0001_baseline`
+(`req-boot-schema-floor-6`). The old chain (`0001_initial` … `0004_history_event_time`) is
+therefore replaced by one `0001_baseline`, generated by `makemigrations` from the models against
+tap v0.6.4; it depends on `("tap_grid", "0002_identity_lock")`, which ships in v0.6.4. The old
+chain's one data step, `0002`'s rename of the retired `github.platform` dimension key on zizmor's
+rows, is not carried over: a 0.6 database is built fresh, and one migrated on the old chain is
+reloaded, never migrated. tap 0.6.4 is the floor because the collector reports through the run
+context (`run(self, ctx)`, `req-tap-cares-run-report`), which 0.6.4 introduced with no
+compatibility shim. The `ci` boot record pins every dependency at its release on the 0.6 line, by
+`rev` and `commit`, and seeds github_core's run configurations, since a profile that seeds
+github_core must seed one configuration for each of its collectors
+(`req-tap-cares-runconfig-seed-guard-3`).
+
+All GRIFT bundles are stamped at the 0.6 floor: spine version 2 and batch version 2 (schedule 3,
+`SCHEDULED_TARGET` 2); core refuses a bundle stated below a type's floor (`version_too_old`).
+
 ## Reference data
 
-Findings are collected, never seeded. Three GRIFT documents ship:
+Findings are collected, never seeded. These GRIFT documents ship:
 
 | Document | Contents | Seeded by |
 | --- | --- | --- |
 | `grift/pages.grift.json` | The three pages, six panel types and their searches | Every record |
-| `grift/schedule.grift.json` | The collector's `schedule` node | Every record |
+| `grift/dimension.grift.json` | The `zizmor.scanner_version` Dimension node | Every record |
+| `grift/run-configuration.grift.json` | The collector's one `not_configurable` run configuration and its `CONFIGURES` edge | Every record that seeds zizmor (boot seeds it before the collector preflight) |
+| `grift/schedule.grift.json` | The collector's `schedule` node, targeting that run configuration | Every record |
 | `grift/corpus.grift.json` | The corpus account: known-bad workflows from zizmor's integration corpus as `github_workflow` nodes with `raw_yaml`, one invalid YAML, one empty repository, with expected audit IDs in `tags`. **Not grid_fixtures** — that plugin is neutral grid-mechanics vocabulary; this is github_core-typed domain data. | The in-package and CI records only — never a production profile |
 
 ## Icons
