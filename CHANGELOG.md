@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.3.0...v0.4.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **boot:** the ci record installs github_core v0.15.3, whose github_core:collector envelope holds only the token or App id/key, app_slug and api_base_url; owner, repos and initial_run_limit move to a run configuration and an envelope still carrying them is refused. A grid that ran github_core 0.15.x boots this record only from a fresh volume until tap#1502 lets boot delete the old not-configurable seeds. Requires tap 0.6.4.
+
+### Features
+
+* **boot:** repin the ci record to configurable github_core v0.15.3 ([78fea23](https://github.com/unified-systems-com/zizmor-tap/commit/78fea23b318c992e198687e4d40b58d1e68de512))
+
 ## [0.3.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.2.3...v0.3.0) (2026-12-03)
 
 
