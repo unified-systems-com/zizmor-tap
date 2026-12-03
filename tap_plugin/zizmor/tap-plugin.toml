@@ -1,5 +1,5 @@
 manifest_version = "0"
-plugin_version = "0.2.3" # x-release-please-version
+plugin_version = "0.3.0" # x-release-please-version
 requires_tap = ">=0.6.4"  # the run report (tap#1447): the collector implements run(self, ctx) and declares its run configuration (0.6.0); 0001_baseline was generated from the models against tap v0.6.4 and depends on its tap_grid chain (0.6.0 reset every chain to one baseline, tap#1397, and the schema floor preflight refuses a pre-reset chain)
 slug = "zizmor"
 name = "TAP zizmor"
@@ -49,7 +49,7 @@ FLAGS_ACTION__zizmor = "edges/FLAGS_ACTION.edge.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "78fcb371106a622808136249a54dc1a83fa825f851b32888d723924482e5a060"
+sha256 = "5a59415291cb872b784281e694253d7c591e0ffb4276259f746dd24f7ed4ea62"
 
 # Seeded data this plugin ships. The schedule is owned HERE rather than by a consumer because
 # the finding set is a property of the scanner and its pin, not of any one product's page: a
