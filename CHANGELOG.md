@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.2.3...v0.3.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires tap 0.6.4; a database migrated on the pre-0.6 chain must be reloaded.
+* requires tap 0.6.4 and github_core 0.15.2. The pre-0.6 migration chain is replaced by 0001_baseline, so a database migrated on the old chain must be reloaded.
+
+### Features
+
+* cut over the zizmor collector to the run report (tap[#1447](https://github.com/unified-systems-com/zizmor-tap/issues/1447)) ([2971e23](https://github.com/unified-systems-com/zizmor-tap/commit/2971e23fb287b198f3661c2578303650885e9850))
+* cut over to tap v0.6.4 (0.6 baseline reset, run configuration) ([8c96b7a](https://github.com/unified-systems-com/zizmor-tap/commit/8c96b7a5bbb2ae54c25d092e3b44cbc76136c131))
+* ship 0001_baseline and refresh the ci record digest ([6f3e819](https://github.com/unified-systems-com/zizmor-tap/commit/6f3e8190d592d92a7cf3b3ca6d002a65dec98a89))
+
 ## [0.2.3](https://github.com/unified-systems-com/zizmor-tap/compare/v0.2.2...v0.2.3) (2026-11-25)
 
 
