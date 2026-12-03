@@ -840,9 +840,14 @@ rows, is not carried over: a 0.6 database is built fresh, and one migrated on th
 reloaded, never migrated. tap 0.6.4 is the floor because the collector reports through the run
 context (`run(self, ctx)`, `req-tap-cares-run-report`), which 0.6.4 introduced with no
 compatibility shim. The `ci` boot record pins every dependency at its release on the 0.6 line, by
-`rev` and `commit`, and seeds github_core's run configurations, since a profile that seeds
-github_core must seed one configuration for each of its collectors
-(`req-tap-cares-runconfig-seed-guard-3`).
+`rev` and `commit` (github_core at v0.15.3), and seeds no github_core run configuration. Since
+github_core 0.15.3 both its collectors are configurable, so the seed guard asks for no
+not-configurable seed from it (`req-tap-cares-runconfig-seed-guard-2`), and a configurable
+configuration names the `github_core:collector` credential, which a `ci` record never carries
+(`req-boot-bootstrap-ci-record-5`). github_core's `run_configuration` bundle in 0.15.3 only deletes
+0.15's not-configurable seeds; the `ci` record does not seed it, because a fresh CI volume has
+nothing to delete and boot cannot yet delete them on a grid that ran 0.15.2 (tap#1502). A record
+that collects from GitHub seeds its own GitHub configuration in its `configurations` section.
 
 All GRIFT bundles are stamped at the 0.6 floor: spine version 2 and batch version 2 (schedule 3,
 `SCHEDULED_TARGET` 2); core refuses a bundle stated below a type's floor (`version_too_old`).

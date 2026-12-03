@@ -47,10 +47,16 @@
   report), declares a run configuration (0.6.0), and the plugin ships one `0001_baseline` migration
   generated against tap v0.6.4 (the 0.6.0 reset). A database migrated on the pre-0.6 chain is
   reloaded, not migrated.
-- github_core **>= 0.15.2**, its first release on the run report.
+- github_core **>= 0.15.2**, its first release on the run report. The `ci` record pins v0.15.3,
+  on which both github_core collectors are configurable: their configurations name the
+  `github_core:collector` credential, so a record that collects from GitHub seeds its own GitHub
+  configuration, and the credential-free `ci` record seeds none (it no longer seeds github_core's
+  `run_configuration` bundle, which in 0.15.3 only deletes 0.15's not-configurable seeds). A grid
+  that ran github_core 0.15.2 boots 0.15.3 only from a fresh volume until tap#1502 lets boot
+  delete those seeds.
 - The seeded schedule targets the collector's one run configuration
-  (`grift/run-configuration.grift.json`), never the collector itself. A boot record that seeds
-  github_core must also seed github_core's `run_configuration` bundle (see `boot/ci.boot.json`).
+  (`grift/run-configuration.grift.json`), never the collector itself; zizmor's own collector stays
+  not-configurable and credential-free.
 
 ## Running it
 

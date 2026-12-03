@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (github_core and its own closure: identity_core, git_core, compliance_core, computing_core, sigstore_core) plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population seeds github_core's run configuration and workflow page, then zizmor's own bundles (offline). DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
+  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (github_core and its own closure: identity_core, git_core, compliance_core, computing_core, sigstore_core) plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population seeds github_core's workflow page, then zizmor's own bundles (offline). No github_core run configuration: since github_core 0.15.3 both its collectors are configurable, and a configurable collector's configuration names a credential, which this record never carries; github_core's run_configuration bundle now only deletes 0.15's not-configurable seeds, which a fresh CI volume never has. DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
   "install": {
     "plugins": [
       {
@@ -59,8 +59,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/github-core-tap",
-          "rev": "v0.15.2",
-          "commit": "ab15d8dd4b6d22c140747c21b78cb2af0ba1cd71"
+          "rev": "v0.15.3",
+          "commit": "626d306e72bcea5147bd2ba4672230f7a28de684"
         }
       },
       {
@@ -77,13 +77,6 @@
   "population": {
     "on_failure": "abort",
     "steps": [
-      {
-        "type": "seed-plugin",
-        "plugin": "github_core",
-        "bundle": "run_configuration",
-        "enabled": true,
-        "note": "TAP 0.6 seed rule (req-tap-cares-runconfig-seed-guard-3): a profile that seeds github_core must seed exactly one run configuration for each of its not-configurable collectors, and boot pulls none in on its own. Its run configurations only; nothing reaches the network."
-      },
       {
         "type": "seed-plugin",
         "plugin": "github_core",
