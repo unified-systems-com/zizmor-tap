@@ -1,6 +1,6 @@
 manifest_version = "0"
 plugin_version = "0.2.3" # x-release-please-version
-requires_tap = ">=0.5.0"  # 0004_history_event_time depends on tap_grid 0024 (core v0.5.0: event time on history rows)
+requires_tap = ">=0.6.4"  # the run report (tap#1447): the collector implements run(self, ctx) and declares its run configuration (0.6.0); 0001_baseline was generated from the models against tap v0.6.4 and depends on its tap_grid chain (0.6.0 reset every chain to one baseline, tap#1397, and the schema floor preflight refuses a pre-reset chain)
 slug = "zizmor"
 name = "TAP zizmor"
 description = "GitHub Actions workflow audits, consumed offline onto the grid — zizmor's findings beside the workflows, jobs, rulesets and credentials they concern."
@@ -10,7 +10,7 @@ description = "GitHub Actions workflow audits, consumed offline onto the grid �
 # for FLAGS_WORKFLOW / FLAGS_JOB. Data order (run after github_core has collected) is a
 # Tier-2 concern and stays profile-explicit — see req-zizmor-trigger.
 depends_on = [
-  { slug = "github_core", note = "imports github_core models: reads workflow raw_yaml; resolves github_workflow / workflow_job edge endpoints" },
+  { slug = "github_core", min_version = "0.15.2", note = "imports github_core models: reads workflow raw_yaml; resolves github_workflow / workflow_job edge endpoints. 0.15.0 is github_core's 0.6 reset release (its own 0001_baseline); 0.15.2 is its first release on the tap 0.6.4 run report, this plugin's floor." },
 ]
 
 # The author's DECLARED crypto posture (req-tap-plugin-manifest-v0-fips; spec-fips.md declare-vs-decide).
@@ -49,7 +49,7 @@ FLAGS_ACTION__zizmor = "edges/FLAGS_ACTION.edge.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "6f5a2184c240a1e533135d7178cacd380a03bdbe44150461838b9269003b78e3"
+sha256 = "78fcb371106a622808136249a54dc1a83fa825f851b32888d723924482e5a060"
 
 # Seeded data this plugin ships. The schedule is owned HERE rather than by a consumer because
 # the finding set is a property of the scanner and its pin, not of any one product's page: a
@@ -60,3 +60,7 @@ sha256 = "6f5a2184c240a1e533135d7178cacd380a03bdbe44150461838b9269003b78e3"
 dimension = "grift/dimension.grift.json"
 pages = "grift/pages.grift.json"
 schedule = "grift/schedule.grift.json"
+# The collector's one not_configurable run configuration (TAP 0.6.0, req-tap-cares-runconfig-seed-guard-2): a
+# collector cannot run, even to self-test, without it, and the schedule above targets it, not the collector
+# (req-tap-cares-runconfig-selection-1).
+run_configuration = "grift/run-configuration.grift.json"

@@ -41,6 +41,17 @@
 | Pages / panels | `/zizmor`, `/zizmor/runs/<id>`, `/zizmor/findings/<id>` — planned |
 | Boot records | corpus-fed in-package record + `ci/nightly.boot.json` — planned (`req-zizmor-record`) |
 
+## Requires
+
+- tap **>= 0.6.4**. The collector reports through the run context (`run(self, ctx)`, the 0.6.4 run
+  report), declares a run configuration (0.6.0), and the plugin ships one `0001_baseline` migration
+  generated against tap v0.6.4 (the 0.6.0 reset). A database migrated on the pre-0.6 chain is
+  reloaded, not migrated.
+- github_core **>= 0.15.2**, its first release on the run report.
+- The seeded schedule targets the collector's one run configuration
+  (`grift/run-configuration.grift.json`), never the collector itself. A boot record that seeds
+  github_core must also seed github_core's `run_configuration` bundle (see `boot/ci.boot.json`).
+
 ## Running it
 
 > **Status:** not installable yet. The two boot records below land with `req-zizmor-record`

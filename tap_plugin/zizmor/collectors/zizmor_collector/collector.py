@@ -21,6 +21,15 @@ carrying its outcome (`evaluated` / `parse-failed` / `skipped` / `no-yaml`), and
 outcome carries the reason. A workflow with no such edge was not observed by this scanner at all.
 The `no-yaml` case is the common one on a real grid (*observed* 2026-09-10: 40 of 117), and it is
 the one most likely to be misread as a clean result.
+
+**It reports through the run context** core hands it (`run(self, ctx)`, req-tap-cares-run-report).
+A fire that finds a github_core collection writing skips before any work and declares no scopes: it
+was asked to do nothing, so it concludes `complete`, its summary and info entry naming the job.
+Otherwise the run declares one scope, `surface:github-workflows` (the workflow rows it audits), and
+ends it `complete` when the batch lands. A run that read the rows but discards its audit because a
+collection started meanwhile ends the scope `not_attempted` (reason `upstream_collection_raced`), so
+it concludes `failed` / `scope_failed`: the audit it began did not land, and the conclusion says so. Per-workflow outcomes stay on the run's
+`SCANNED_WORKFLOW` edges, not in the report.
 """
 
 from __future__ import annotations
@@ -30,7 +39,7 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID
 
 from django.db.models import Q
@@ -44,8 +53,14 @@ from tap_plugin.zizmor.collectors.zizmor_collector.decompose import DecomposedFi
 from tap_plugin.zizmor.collectors.zizmor_collector.errors import ZizmorCollectorError
 from tap_plugin.zizmor.models.finding import ZizmorFinding
 
+from tap_cares import NOT_CONFIGURABLE
 from tap_cares.collectors.base import CollectorBase
-from tap_cares.models import CollectionJob, CollectionJobStatus
+from tap_cares.models import CollectionJob
+from tap_cares.run_report import Scope
+from tap_cares.runs import RunConclusion, RunStatus
+
+if TYPE_CHECKING:
+    from tap_cares.run_context import CollectionContext
 
 # record_* call-site tokens (minted via scripts/log-site-id; unique within this file).
 _SITE_RUN_STARTED = "55c2"
@@ -82,22 +97,35 @@ _EDGE_DIMENSIONS = {
 # records (req-zizmor-trigger-4).
 _UPSTREAM_COLLECTOR_KEY = "github_core:github_core"
 
+# The one unit of work a run declares: the github_core workflow rows it audits.
+WORKFLOWS_SCOPE = Scope("surface", "github-workflows")
+
 
 class ZizmorCollector(CollectorBase):
     """Read the grid's workflow YAML, run the pinned scanner offline, land one GRIFT batch."""
 
-    def _abort(self, site: str, code: str, message: str, **data: Any) -> None:
-        self.record_error(site, code, message, message_data=data)
+    #: The run-configuration declaration core requires of every collector class (TAP 0.6.0,
+    #: req-tap-cares-runconfig-schema). Nothing is configurable per run: the input is whatever
+    #: workflow rows github_core landed, the scanner is the pinned binary, and there is no credential.
+    #: So the collector has exactly one configuration, the one grift/run-configuration.grift.json
+    #: seeds, and the seeded schedule targets it. One run at a time: two overlapping audits would
+    #: race each other's first-sighting reads (known_since) and land the same findings twice.
+    RUN_CONFIGURATION = NOT_CONFIGURABLE
+    OVERLAP_WITHIN_CONFIGURATION: ClassVar[bool] = False
+    OVERLAP_ACROSS_CONFIGURATIONS: ClassVar[bool] = False
+
+    def _abort(self, ctx: CollectionContext, site: str, code: str, message: str, **data: Any) -> None:
+        ctx.report.error(site, code, message, message_data=data)
         raise ZizmorCollectorError(message)
 
-    def run(self) -> None:
+    def run(self, ctx: CollectionContext) -> None:
         started_at = datetime.now(UTC)
-        self.record_info(_SITE_RUN_STARTED, "RUN_STARTED", "Starting a zizmor audit of the workflows on this grid.")
+        ctx.report.info(_SITE_RUN_STARTED, "RUN_STARTED", "Starting a zizmor audit of the workflows on this grid.")
 
         try:
             binary, version = binary_mod.verify_version()
         except binary_mod.ZizmorBinaryError as exc:
-            self._abort(_SITE_BINARY_ABORT, "BINARY_VERSION_ABORT", str(exc))
+            self._abort(ctx, _SITE_BINARY_ABORT, "BINARY_VERSION_ABORT", str(exc))
             raise  # pragma: no cover — _abort always raises; keeps the type checker honest.
 
         # Staleness guard (req-zizmor-trigger-3). This collector runs on its OWN cadence, so a fire
@@ -109,21 +137,25 @@ class ZizmorCollector(CollectorBase):
         # that began and found nothing to do.
         active = self._active_upstream_job()
         if active is not None:
-            self.summary = (
+            summary = (
                 f"Skipped: github_core collection job {active} is still running, and auditing rows "
                 "mid-write would report coverage this run cannot stand behind."
             )
-            self.record_info(
+            ctx.report.set_summary(summary)
+            ctx.report.info(
                 _SITE_UPSTREAM_ACTIVE,
                 "UPSTREAM_COLLECTION_ACTIVE",
-                self.summary,
+                summary,
                 message_data={"github_core_collection_job": active},
             )
+            ctx.report.declare_no_scopes()
             return
+        ctx.report.declare_scopes([WORKFLOWS_SCOPE])
 
         source_job = self._latest_upstream_job()
         if source_job is None:
             self._abort(
+                ctx,
                 _SITE_NO_SOURCE,
                 "NO_UPSTREAM_COLLECTION",
                 "No successful github_core collection job exists on this grid, so there is no "
@@ -135,6 +167,7 @@ class ZizmorCollector(CollectorBase):
         workflows = list(GithubWorkflow.objects.all().order_by("full_name", "path", "workflow_id"))
         if not workflows:
             self._abort(
+                ctx,
                 _SITE_NO_WORKFLOWS,
                 "NO_WORKFLOWS",
                 "No github_core workflows are on this grid; there is nothing to audit.",
@@ -149,11 +182,11 @@ class ZizmorCollector(CollectorBase):
             run_root = scratch_root / str(run_uuid)
             run_root.mkdir(parents=True)
             for workflow in workflows:
-                self._process_workflow(workflow, binary=binary, run_root=run_root, state=state)
+                self._process_workflow(ctx, workflow, binary=binary, run_root=run_root, state=state)
         finally:
             shutil.rmtree(scratch_root, ignore_errors=True)
             if scratch_root.exists():
-                self.record_warn(
+                ctx.report.warn(
                     _SITE_SCRATCH_RESIDUE,
                     "SCRATCH_NOT_REMOVED",
                     "The per-run scratch tree could not be fully removed.",
@@ -167,20 +200,22 @@ class ZizmorCollector(CollectorBase):
         # the only way the coverage number this run publishes can be one it stands behind.
         raced = self._active_upstream_job()
         if raced is not None:
-            self.summary = (
+            summary = (
                 f"Discarded: github_core collection job {raced} started while this audit was "
                 "reading, so its coverage would describe a grid that was being rewritten underneath "
                 "it. Nothing was landed."
             )
-            self.record_info(
+            ctx.report.set_summary(summary)
+            ctx.report.info(
                 _SITE_UPSTREAM_RACED,
                 "UPSTREAM_COLLECTION_RACED",
-                self.summary,
+                summary,
                 message_data={"github_core_collection_job": raced, "findings_discarded": len(state.findings)},
             )
+            ctx.report.scope_done(WORKFLOWS_SCOPE, "not_attempted", reason="upstream_collection_raced", message=summary)
             return
 
-        self._finalize(state, source_job=source_job)
+        self._finalize(ctx, state, source_job=source_job)
 
     # ------------------------------------------------------------------
     # Per-workflow handling. Every path through here ends in exactly one
@@ -189,6 +224,7 @@ class ZizmorCollector(CollectorBase):
 
     def _process_workflow(
         self,
+        ctx: CollectionContext,
         workflow: GithubWorkflow,
         *,
         binary: Path,
@@ -197,7 +233,7 @@ class ZizmorCollector(CollectorBase):
     ) -> None:
         workflow_endpoint = workflow.entity_id
         if workflow_endpoint is None:  # pragma: no cover — a BaseModel row always has a spine entity.
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_NO_WORKFLOW_ENDPOINT,
                 "WORKFLOW_NOT_ON_SPINE",
                 "A workflow row carries no spine entity and cannot be attached to; not scanned.",
@@ -222,7 +258,7 @@ class ZizmorCollector(CollectorBase):
         except scratch.UnsafePathError as exc:
             state.skipped += 1
             state.scanned[workflow_endpoint] = ("skipped", f"refused before scanning: {exc}")
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_PATH_REFUSED,
                 "PATH_REFUSED",
                 "A workflow row was refused by path sanitizing and not scanned.",
@@ -235,7 +271,7 @@ class ZizmorCollector(CollectorBase):
         except OSError as exc:
             state.skipped += 1
             state.scanned[workflow_endpoint] = ("skipped", f"could not be written to the scratch tree: {exc}")
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_MATERIALIZE_FAILED,
                 "MATERIALIZE_FAILED",
                 "A workflow could not be materialized into the scratch tree and was not scanned.",
@@ -250,7 +286,7 @@ class ZizmorCollector(CollectorBase):
         if not result.ok:
             state.parse_failed += 1
             state.scanned[workflow_endpoint] = ("parse-failed", result.reason or "the scanner could not audit it.")
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_PARSE_FAILED,
                 "SCAN_FAILED",
                 "The scanner could not audit a workflow; its findings are unknown, not zero.",
@@ -261,10 +297,11 @@ class ZizmorCollector(CollectorBase):
         state.evaluated += 1
         state.scanned[workflow_endpoint] = ("evaluated", "")
         for raw_finding in result.findings:
-            self._collect_finding(raw_finding, workflow=workflow, workflow_endpoint=workflow_endpoint, state=state)
+            self._collect_finding(ctx, raw_finding, workflow=workflow, workflow_endpoint=workflow_endpoint, state=state)
 
     def _collect_finding(
         self,
+        ctx: CollectionContext,
         raw_finding: dict[str, Any],
         *,
         workflow: GithubWorkflow,
@@ -308,7 +345,7 @@ class ZizmorCollector(CollectorBase):
             # at info because it is ordinary input — warning on it every run would train a reader
             # to ignore the warn channel. The cost is bounded and worth naming: editing that block
             # re-identifies the later occurrences WITHIN it, so their `known_since` restarts.
-            self.record_info(
+            ctx.report.info(
                 _SITE_ID_COLLISION,
                 "FINDING_OCCURRENCE_SUFFIXED",
                 "Two findings shared an audit, route, persona and fragment in one workflow; the "
@@ -326,8 +363,8 @@ class ZizmorCollector(CollectorBase):
         state.finding_ids.add(finding_uuid)
 
         tags: dict[str, Any] = {"ignored_by_config": finding.ignored}
-        job_endpoint = self._resolve_job(finding, workflow=workflow, tags=tags)
-        action_endpoint = self._resolve_action(finding, workflow=workflow, tags=tags)
+        job_endpoint = self._resolve_job(ctx, finding, workflow=workflow, tags=tags)
+        action_endpoint = self._resolve_action(ctx, finding, workflow=workflow, tags=tags)
 
         state.findings.append(
             _PendingFinding(
@@ -348,7 +385,8 @@ class ZizmorCollector(CollectorBase):
     # ------------------------------------------------------------------
 
     def _resolve_job(
-        self, finding: DecomposedFinding, *, workflow: GithubWorkflow, tags: dict[str, Any]
+        self,
+        ctx: CollectionContext, finding: DecomposedFinding, *, workflow: GithubWorkflow, tags: dict[str, Any]
     ) -> UUID | None:
         """The declared job this finding sits in, when that job is on the grid.
 
@@ -368,7 +406,7 @@ class ZizmorCollector(CollectorBase):
                 f"the finding's location names job {finding.job_key!r}, but no workflow_job for that key "
                 f"is on the grid for {workflow.full_name} — no job edge was attached rather than a guessed one."
             )
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_JOB_UNRESOLVED,
                 "JOB_UNRESOLVED",
                 "A finding named a job that is not on the grid; no FLAGS_JOB edge was attached.",
@@ -383,7 +421,8 @@ class ZizmorCollector(CollectorBase):
         return job.entity_id
 
     def _resolve_action(
-        self, finding: DecomposedFinding, *, workflow: GithubWorkflow, tags: dict[str, Any]
+        self,
+        ctx: CollectionContext, finding: DecomposedFinding, *, workflow: GithubWorkflow, tags: dict[str, Any]
     ) -> UUID | None:
         """The action this finding's site references, when it is on the grid.
 
@@ -408,7 +447,7 @@ class ZizmorCollector(CollectorBase):
                 f"{finding.action_path!r} is on the grid — no action edge was attached rather than "
                 "a node that matches nothing."
             )
-            self.record_warn(
+            ctx.report.warn(
                 _SITE_ACTION_UNRESOLVED,
                 "ACTION_UNRESOLVED",
                 "A finding referenced an action that is not on the grid; no FLAGS_ACTION edge was attached.",
@@ -426,13 +465,14 @@ class ZizmorCollector(CollectorBase):
     # Assembly, post-check, submission.
     # ------------------------------------------------------------------
 
-    def _finalize(self, state: _RunState, *, source_job: str) -> None:
+    def _finalize(self, ctx: CollectionContext, state: _RunState, *, source_job: str) -> None:
         finished_at = datetime.now(UTC)
 
         if not state.audits_scheduled:
             # Fail closed: an empty audit set means the binary's diagnostics did not parse, and a
             # run that cannot say which audits it ran cannot honestly say a workflow is clean.
             self._abort(
+                ctx,
                 _SITE_AUDIT_SET_EMPTY,
                 "AUDIT_SET_UNOBSERVED",
                 "The scanner reported no audits as scheduled, so this run cannot say which audits "
@@ -547,7 +587,7 @@ class ZizmorCollector(CollectorBase):
                 )
             )
 
-        self._post_check(state, edges=edges, run_fields=run_fields)
+        self._post_check(ctx, state, edges=edges, run_fields=run_fields)
 
         document = batch_mod.assemble_batch(
             batch_name=f"zizmor audit {state.started_at.strftime('%Y-%m-%dT%H:%M:%SZ')}",
@@ -570,17 +610,19 @@ class ZizmorCollector(CollectorBase):
             },
             batch_dimensions={"git.host": "github.com", "zizmor.scanner_version": state.scanner_version},
         )
-        self.submit_grift(document)
+        ctx.submit_grift(document)
+        ctx.report.scope_done(WORKFLOWS_SCOPE, "complete")
 
-        self.summary = (
+        summary = (
             f"zizmor {state.scanner_version}: {len(state.findings)} finding(s) from "
             f"{state.evaluated} evaluated workflow(s); {state.no_yaml} had no YAML, "
             f"{state.parse_failed} failed to parse, {state.skipped} refused ({outcome})."
         )
-        self.record_info(
+        ctx.report.set_summary(summary)
+        ctx.report.info(
             _SITE_RUN_FINISHED,
             "RUN_FINISHED",
-            self.summary,
+            summary,
             message_data={
                 "outcome": outcome,
                 "audits_run": len(state.audits_scheduled),
@@ -626,7 +668,7 @@ class ZizmorCollector(CollectorBase):
             },
         )
 
-    def _post_check(self, state: _RunState, *, edges: list[dict[str, Any]], run_fields: dict[str, Any]) -> None:
+    def _post_check(self, ctx: CollectionContext, state: _RunState, *, edges: list[dict[str, Any]], run_fields: dict[str, Any]) -> None:
         """The run's recorded counts must equal the findings reachable from it (req-zizmor-run-2).
 
         Presence is not correctness: a run node whose counts were merely *written* would pass any
@@ -638,6 +680,7 @@ class ZizmorCollector(CollectorBase):
         declared_by_severity = sum(int(v) for v in run_fields["counts_by_severity"].values())
         if not (produced == declared_by_audit == declared_by_severity == len(state.findings)):
             self._abort(
+                ctx,
                 _SITE_COUNTS_MISMATCH,
                 "COUNTS_MISMATCH",
                 "The run's recorded finding counts do not equal the findings it is about to land.",
@@ -677,13 +720,13 @@ class ZizmorCollector(CollectorBase):
 
         The question is "is a collection writing right now", not "how old is the last one": reading
         rows mid-write is the failure this guards, while a stale-but-quiet grid is perfectly safe to
-        audit. READY counts as in flight — the job row exists and its task is queued, so rows may
-        start landing at any moment.
+        audit. A queued job counts as in flight — it is `running` with its task not yet started,
+        and rows may start landing at any moment (req-tap-cares-run-collection-job).
         """
         job = (
             CollectionJob.objects.filter(
                 entity_id__in=cls._upstream_job_ids(),
-                status__in=(CollectionJobStatus.RUNNING, CollectionJobStatus.READY),
+                status=RunStatus.RUNNING.value,
             )
             .order_by("-started_at", "-entity_id")
             .first()
@@ -692,13 +735,17 @@ class ZizmorCollector(CollectorBase):
 
     @classmethod
     def _latest_upstream_job(cls) -> str | None:
-        """The most recent SUCCESSFUL github_core collection job on this grid.
+        """The most recent github_core collection job on this grid that closed `complete` and concluded `complete`.
 
         The run records it as provenance: which collection's rows these findings were derived from
         (req-zizmor-trigger-4).
         """
         job = (
-            CollectionJob.objects.filter(entity_id__in=cls._upstream_job_ids(), status=CollectionJobStatus.SUCCESSFUL)
+            CollectionJob.objects.filter(
+                entity_id__in=cls._upstream_job_ids(),
+                status=RunStatus.COMPLETE.value,
+                conclusion=RunConclusion.COMPLETE.value,
+            )
             .order_by("-finished_at", "-entity_id")
             .first()
         )
