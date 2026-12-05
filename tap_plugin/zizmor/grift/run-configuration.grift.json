@@ -29,9 +29,7 @@
             "entity_id": "01a2396f-bdea-78aa-b584-f00a9a67d7db",
             "entity_type": "run_configuration",
             "name": "zizmor Collector",
-            "dimensions": {
-              "tap_cares": "run_configuration"
-            }
+            "dimensions": {}
           },
           "node": {
             "name": "zizmor Collector",
