@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/unified-systems-com/zizmor-tap/compare/v0.4.0...v0.4.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **grift:** seeded CARES nodes inherit their dimension from core ([c250e98](https://github.com/unified-systems-com/zizmor-tap/commit/c250e98a52a8f79a65c744a85307063d5ca43eeb))
+* **grift:** seeded CARES nodes inherit their dimension from core ([f528ccf](https://github.com/unified-systems-com/zizmor-tap/commit/f528ccf7dfca4467863bc1fccfe3cbea0fcad811))
+
 ## [0.4.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.3.0...v0.4.0) (2026-12-03)
 
 
