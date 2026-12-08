@@ -1,5 +1,5 @@
 manifest_version = "0"
-plugin_version = "0.4.0" # x-release-please-version
+plugin_version = "0.4.1" # x-release-please-version
 requires_tap = ">=0.7.1"  # the run's own scratch (ctx.scratch_dir() / ctx.scratch_env(), tap's req-tap-plugin-datadir-scratch, 0.7.1) and the boot-record identity block (tap#1759); the run report (tap#1447, 0.6.4): the collector implements run(self, ctx) and declares its run configuration (0.6.0); 0001_baseline was generated from the models against tap v0.6.4 and depends on its tap_grid chain (0.6.0 reset every chain to one baseline, tap#1397, and the schema floor preflight refuses a pre-reset chain)
 slug = "zizmor"
 name = "TAP zizmor"
