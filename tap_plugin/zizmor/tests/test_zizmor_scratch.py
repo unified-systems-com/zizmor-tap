@@ -179,3 +179,16 @@ def test_the_scan_environment_carries_nothing_else_from_the_parent(monkeypatch: 
     env = binary.scan_environment(scratch)
 
     assert env == {"PATH": os.environ.get("PATH", ""), **scratch, "ZIZMOR_OFFLINE": "1"}
+
+
+def test_the_scan_environment_is_an_allowlist_whatever_the_scratch_env_carries() -> None:
+    """Only the five scratch variables are taken from `ctx.scratch_env()`: a key it gained (a token, a proxy)
+    never reaches the scanner, and `ZIZMOR_OFFLINE` cannot be overridden (#96 review, Grok)."""
+    scratch = {name: f"/run/scratch/{name.lower()}" for name in binary.SCRATCH_ENV_VARS}
+
+    env = binary.scan_environment(
+        {**scratch, "GH_TOKEN": "never-reaches-the-scanner", "HTTPS_PROXY": "http://proxy", "ZIZMOR_OFFLINE": "0"}
+    )
+
+    assert set(env) == {"PATH", *binary.SCRATCH_ENV_VARS, "ZIZMOR_OFFLINE"}
+    assert env["ZIZMOR_OFFLINE"] == "1"

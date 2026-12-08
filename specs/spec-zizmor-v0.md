@@ -177,8 +177,8 @@ materializes them into a tree in the run's own scratch (`<ctx.scratch_dir()>/wor
 node, the findings, edges from each finding to its workflow (and job when the finding's location
 names one), and the run's `SCANNED_WORKFLOW` edges with per-workflow outcomes. The scanner runs with its
 working directory, `HOME`, `TMPDIR` and XDG homes taken from `ctx.scratch_env()` (tap's
-`req-tap-plugin-datadir-scratch-env`), each a directory inside the same scratch, and with no other inherited
-variable but `PATH`. Core removes the run's scratch when the run ends, however it ends (tap's
+`req-tap-plugin-datadir-scratch-env`), each a directory inside the same scratch; only those five are taken
+from it, and no other variable is passed but `PATH` and `ZIZMOR_OFFLINE`. Core removes the run's scratch when the run ends, however it ends (tap's
 `req-tap-plugin-datadir-scratch`), so the collector makes no temporary directory and removes nothing; until
 0.7.1 the tree was a `tempfile.mkdtemp` directory the collector removed itself, and a killed run left it behind.
 A context with no run behind it, or a scratch environment missing any of those five variables, aborts the run

@@ -102,16 +102,17 @@ def scan_environment(scratch_env: Mapping[str, str]) -> dict[str, str]:
     ``scratch_env`` is the run's ``ctx.scratch_env()``: ``HOME``, ``TMPDIR`` and the XDG homes, each a directory
     inside the run's own scratch, which core removes when the run ends (req-zizmor-collector-3). A mapping missing
     any of :data:`SCRATCH_ENV_VARS` is refused rather than run half-contained; nothing falls back to the system
-    temporary directory. No other inherited variable is passed: an offline audit needs no credential, and zizmor
-    reads ``GH_TOKEN`` / ``GITHUB_TOKEN`` / ``ZIZMOR_GITHUB_TOKEN`` from its environment when present.
+    temporary directory. Only those five are taken from it, and no other variable is passed: an offline audit
+    needs no credential, and zizmor reads ``GH_TOKEN`` / ``GITHUB_TOKEN`` / ``ZIZMOR_GITHUB_TOKEN`` from its
+    environment when present, so the child's environment is an allowlist whatever else the mapping carries.
     """
-    env = {str(name): str(value) for name, value in scratch_env.items()}
-    missing = [name for name in SCRATCH_ENV_VARS if not env.get(name)]
+    missing = [name for name in SCRATCH_ENV_VARS if not scratch_env.get(name)]
     if missing:
         raise ScanEnvironmentError(
             f"the run's scratch_env() does not set {', '.join(missing)}, so zizmor cannot run inside the run's scratch."
         )
-    return {"PATH": os.environ.get("PATH", ""), **env, "ZIZMOR_OFFLINE": "1"}
+    homes = {name: str(scratch_env[name]) for name in SCRATCH_ENV_VARS}
+    return {"PATH": os.environ.get("PATH", ""), **homes, "ZIZMOR_OFFLINE": "1"}
 
 
 def pinned_version() -> str:
