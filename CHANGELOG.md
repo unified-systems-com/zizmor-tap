@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.1](https://github.com/unified-systems-com/zizmor-tap/compare/v0.4.0...v0.4.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **grift:** seeded CARES nodes inherit their dimension from core ([c250e98](https://github.com/unified-systems-com/zizmor-tap/commit/c250e98a52a8f79a65c744a85307063d5ca43eeb))
+* **grift:** seeded CARES nodes inherit their dimension from core ([f528ccf](https://github.com/unified-systems-com/zizmor-tap/commit/f528ccf7dfca4467863bc1fccfe3cbea0fcad811))
+* raise the tap floor to v0.7.1 (tap[#1760](https://github.com/unified-systems-com/zizmor-tap/issues/1760)); github_core v0.15.5; zizmor runs in the run's scratch ([0975ea1](https://github.com/unified-systems-com/zizmor-tap/commit/0975ea197af1366a689a4f2995870b7ad33a74c8))
+* raise the tap floor to v0.7.1 (tap[#1760](https://github.com/unified-systems-com/zizmor-tap/issues/1760)); github_core v0.15.5; zizmor runs in the run's scratch ([a9f65ec](https://github.com/unified-systems-com/zizmor-tap/commit/a9f65ec9d2b1287a47376e70bacbcbc223f8038e))
+* zizmor's environment takes only the five scratch variables ([#96](https://github.com/unified-systems-com/zizmor-tap/issues/96) review) ([c247676](https://github.com/unified-systems-com/zizmor-tap/commit/c247676473aebfdecf842b27c0b4c439927eade4))
+
 ## [0.4.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.3.0...v0.4.0) (2026-12-03)
 
 
