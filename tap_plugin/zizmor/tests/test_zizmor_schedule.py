@@ -27,6 +27,7 @@ import pytest
 from django.utils import timezone
 from tap_plugin.zizmor.collectors.zizmor_collector.collector import WORKFLOWS_SCOPE, ZizmorCollector
 from tap_plugin.zizmor.models.run import ZizmorRun
+from tap_plugin.zizmor.tests.run_context_support import scratch_context
 
 from tap_cares.collectors.config import CollectorConfig
 from tap_cares.models import CollectionJob
@@ -136,8 +137,14 @@ def _collector() -> ZizmorCollector:
 
 
 def _context(collector: ZizmorCollector) -> CollectionContext:
-    """The run context core would hand the collector (req-tap-cares-run-report)."""
-    return CollectionContext(collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor")
+    """The run context core would hand the collector (req-tap-cares-run-report), with no run behind it.
+
+    Enough for a fire that skips before any work: it asks for no scratch. A run that scans needs the
+    run's scratch (`run_context_support.scratch_context`).
+    """
+    return CollectionContext(
+        collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor", run=None
+    )
 
 
 @pytest.mark.parametrize("task_started", [True, False])
@@ -194,7 +201,7 @@ def test_a_run_that_proceeds_names_the_collection_it_read(db: None) -> None:
     assert ZizmorCollector._latest_upstream_job() == job
 
 
-def test_an_upstream_collection_that_starts_mid_run_discards_the_scan(db: None) -> None:
+def test_an_upstream_collection_that_starts_mid_run_discards_the_scan(db: None, tmp_path: Path) -> None:
     """The check/use race the first guard cannot close, closed at the other end.
 
     The guard at the top of `run()` proves only that no collection was in flight when the audit
@@ -229,7 +236,7 @@ def test_an_upstream_collection_that_starts_mid_run_discards_the_scan(db: None) 
         return None if len(calls) == 1 else _seed_upstream_job("running")
 
     collector._active_upstream_job = _racing  # type: ignore[method-assign]
-    ctx = _context(collector)
+    ctx = scratch_context(collector, tmp_path)  # the scan runs, so the run needs its scratch
     collector.run(ctx)
 
     assert ZizmorRun.objects.count() == 0, "a raced run must land nothing at all"

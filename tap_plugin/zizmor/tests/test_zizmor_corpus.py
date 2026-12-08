@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -46,11 +47,11 @@ from tap_plugin.zizmor.collectors.zizmor_collector.collector import (
 )
 from tap_plugin.zizmor.models.finding import ZizmorFinding
 from tap_plugin.zizmor.models.run import ZizmorRun
+from tap_plugin.zizmor.tests.run_context_support import scratch_context
 
 from tap_cares.collectors.config import CollectorConfig
 from tap_cares.models import CollectionJob
 from tap_cares.registry import NAMESPACE_COLLECTOR
-from tap_cares.run_context import CollectionContext
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_node
 
@@ -208,8 +209,17 @@ def _seed_workflow(*, path: str, raw_yaml: str | None, workflow_id: int) -> uuid
 
 
 @pytest.fixture
-def collected(db: None) -> Collected:
-    """Seed the corpus and run the collector over it."""
+def collected(db: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Collected:
+    """Seed the corpus and run the collector over it, in a run's own scratch.
+
+    The system temporary directory is redirected to a watched empty directory for the run, and must
+    still be empty after it: the real scanner, over the whole corpus, writes only inside the run's
+    scratch (req-zizmor-collector-3).
+    """
+    system_tmp = tmp_path / "system-tmp"
+    system_tmp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(system_tmp))
+    monkeypatch.setattr(tempfile, "tempdir", str(system_tmp))
     _seed_upstream_collection()
     workflows: dict[str, uuid.UUID] = {}
     for index, filename in enumerate(sorted([*EXPECTED_AUDIT_BY_FILE, CLEAN_FILE, INVALID_FILE])):
@@ -231,9 +241,12 @@ def collected(db: None) -> Collected:
             secret_ref="",
         )
     )
-    ctx = CollectionContext(collector.config, collector_class=ZizmorCollector, registry_key="zizmor:zizmor")
+    ctx = scratch_context(collector, tmp_path)
     collector.run(ctx)
     assert ctx.report.declared == "declared" and ctx.report.error_count() == 0, ctx.report.entries("error")
+    assert list(system_tmp.iterdir()) == [], "the scan wrote outside the run's scratch"
+    # The materialized tree is in the run's scratch, left for core to remove when the run ends.
+    assert (ctx.run_dir / "workflows" / CORPUS_REPO / ".github" / "workflows" / CLEAN_FILE).is_file()
 
     run = ZizmorRun.objects.order_by("-started_at").first()
     assert run is not None, "the collector completed without landing a run node"

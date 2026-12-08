@@ -19,7 +19,7 @@
 | Pages | `req-zizmor-page-landing`, `req-zizmor-page-run`, `req-zizmor-page-finding`; one requirement per panel type (`req-zizmor-panel-*`) |
 | Persona | Fixed `auditor` in v0, recorded on every run and finding; configurable = `req-zizmor-persona` (Backlog, tap#308 / tap#310) |
 | Boot records | `ci` (in-package, `req-boot-bootstrap-ci-record`) and `ci/nightly.boot.json`. The corpus proof is a TEST, not a seeded record — `req-zizmor-record` |
-| Requires | tap `>=0.6.4` (the run report, `req-tap-cares-run-report`; the 0.6.0 migration reset and run configurations) and github_core `>=0.15.2`, its first release on the run report — see [Migrations And Core Floor](#migrations-and-core-floor) |
+| Requires | tap `>=0.7.1` (the run's own scratch, `ctx.scratch_dir()` / `ctx.scratch_env()`, and the boot-record identity block; before it, the 0.6.4 run report, `req-tap-cares-run-report`, and the 0.6.0 migration reset and run configurations) and github_core `>=0.15.5`, its release on the tap 0.7.1 floor — see [Migrations And Core Floor](#migrations-and-core-floor) |
 
 **Entry points**
 
@@ -172,11 +172,17 @@ RID: `req-zizmor-collector`
 Status: `Proposed`
 
 `ZizmorCollector` reads, per repository on the grid, each `GithubWorkflow.configuration.raw_yaml`,
-materializes them into a per-run scratch tree (`<scratch root>/<run id>/<repo>/.github/workflows/<path>`, never a fixed or cwd-relative location — concurrent runs cannot collide), refusing any workflow `path` that is absolute, contains `..`, or resolves outside its repository's scratch directory, then invokes
+materializes them into a tree in the run's own scratch (`<ctx.scratch_dir()>/workflows/<owner>/<repo>/<path>`, never a fixed or cwd-relative location — core makes that directory for one run alone, so concurrent runs cannot collide), refusing any workflow `path` that is absolute, contains `..`, or resolves outside its repository's scratch directory, then invokes
 `zizmor --offline --format json-v1 --persona auditor` over it, and lands one GRIFT batch: the run
 node, the findings, edges from each finding to its workflow (and job when the finding's location
-names one), and the run's `SCANNED_WORKFLOW` edges with per-workflow outcomes. The scratch tree lives for the
-duration of one subprocess call and is removed on exit. The persona is fixed at `auditor` in v0 and recorded on the run. The collector never contacts a
+names one), and the run's `SCANNED_WORKFLOW` edges with per-workflow outcomes. The scanner runs with its
+working directory, `HOME`, `TMPDIR` and XDG homes taken from `ctx.scratch_env()` (tap's
+`req-tap-plugin-datadir-scratch-env`), each a directory inside the same scratch, and with no other inherited
+variable but `PATH`. Core removes the run's scratch when the run ends, however it ends (tap's
+`req-tap-plugin-datadir-scratch`), so the collector makes no temporary directory and removes nothing; until
+0.7.1 the tree was a `tempfile.mkdtemp` directory the collector removed itself, and a killed run left it behind.
+A context with no run behind it, or a scratch environment missing any of those five variables, aborts the run
+before anything is materialized: there is no fallback to the system temporary directory. The persona is fixed at `auditor` in v0 and recorded on the run. The collector never contacts a
 network and declares no `required_secrets`. Manifest `depends_on` names `github_core` (Tier 1: it imports
 github_core's models to resolve workflow and job endpoints).
 
@@ -221,7 +227,7 @@ as such rather than reported as an action that could not be found.
 | --- | --- | :---: | --- | --- |
 | req-zizmor-collector-1 | Pure Function Of Grid State | Proposed | Two runs over unchanged workflow rows with the same pinned binary produce identical finding sets; no network access is attempted (asserted with egress blocked in the test). | |
 | req-zizmor-collector-2 | Our Org, First Light | Implemented | Against the viz session's collected org (75 workflows, *observed*), the collector completes and lands findings whose audit IDs appear in zizmor's documented audit list. | The gate for every Backlog requirement. |
-| req-zizmor-collector-3 | Scratch Is Ephemeral And Isolated | Implemented | The scratch tree is per run under the scratch root; two concurrent runs never share a path; after a run (or a failed run) no materialized file remains. | |
+| req-zizmor-collector-3 | Scratch Is Ephemeral And Isolated | Implemented | The materialized tree is in the run's own scratch (`ctx.scratch_dir()`), and the scanner's working directory, `HOME`, `TMPDIR` and XDG homes are the run's `ctx.scratch_env()`, asked once per run; two concurrent runs never share a path; nothing is written to the system temporary directory, and the collector creates no directory outside the run's scratch, nor anything it must clean up, because core removes the scratch when the run (or a failed run) ends. A context with no run behind it, or a scratch environment missing `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `XDG_DATA_HOME` or `XDG_STATE_HOME`, aborts the run (`SCRATCH_UNAVAILABLE`) before anything is materialized, never falling back to the system temporary directory. | tap's `req-tap-plugin-datadir-scratch` / `-scratch-env` (v0.7.1, owner ruling PS3). `tests/test_zizmor_scratch.py`; the corpus run (`tests/test_zizmor_corpus.py`) under a watched empty system temporary directory. Until 0.7.1 the tree was a `tempfile.mkdtemp` directory removed in a `finally`, which a killed run left behind. |
 | req-zizmor-collector-4 | Paths Sanitized | Implemented | A workflow row whose `path` is absolute, contains `..`, or escapes its repository's scratch directory is skipped and recorded as `skipped` with the reason, and nothing is written outside the scratch tree. | Path traversal is not a hypothetical: `path` comes from collected data. |
 
 ### Own Schedule, With A Staleness Guard
@@ -829,7 +835,12 @@ clean, and `ZizmorRun.workflows_no_yaml` already treated it as its own state.
 
 ## Migrations And Core Floor
 
-The plugin requires tap `>=0.6.4` (`requires_tap` in `tap-plugin.toml`). tap 0.6.0 restarted every
+The plugin requires tap `>=0.7.1` (`requires_tap` in `tap-plugin.toml`), and github_core `>=0.15.5`,
+its release on that floor. 0.7.1 is the floor because the collector keeps its files in the run's own
+scratch (`ctx.scratch_dir()` / `ctx.scratch_env()`, `req-zizmor-collector-3`), which 0.7.1 introduced,
+and because the `ci` record carries 0.7.1's boot-record identity block (tap#1759: `grid_id` and
+`secret_key` from the environment). Before it the floor was tap 0.6.4, for the reasons that follow,
+which still hold. tap 0.6.0 restarted every
 migration chain at one `0001_baseline` generated from the models (tap#1397), and its schema floor
 preflight refuses a plugin that carries migrations with no `0001_baseline`
 (`req-boot-schema-floor-6`). The old chain (`0001_initial` … `0004_history_event_time`) is
@@ -839,12 +850,13 @@ chain's one data step, `0002`'s rename of the retired `github.platform` dimensio
 rows, is not carried over: a 0.6 database is built fresh, and one migrated on the old chain is
 reloaded, never migrated. tap 0.6.4 is the floor because the collector reports through the run
 context (`run(self, ctx)`, `req-tap-cares-run-report`), which 0.6.4 introduced with no
-compatibility shim. The `ci` boot record pins every dependency at its release on the 0.6 line, by
-`rev` and `commit` (github_core at v0.15.3), and seeds no github_core run configuration. Since
+compatibility shim. The `ci` boot record pins every dependency at its release on the 0.7.1 floor, by
+`rev` and `commit` (github_core at v0.15.5, with its own dependencies at the releases its `ci` record
+pins), and seeds no github_core run configuration. Since
 github_core 0.15.3 both its collectors are configurable, so the seed guard asks for no
 not-configurable seed from it (`req-tap-cares-runconfig-seed-guard-2`), and a configurable
 configuration names the `github_core:collector` credential, which a `ci` record never carries
-(`req-boot-bootstrap-ci-record-5`). github_core's `run_configuration` bundle in 0.15.3 only deletes
+(`req-boot-bootstrap-ci-record-5`). github_core's `run_configuration` bundle since 0.15.3 only deletes
 0.15's not-configurable seeds; the `ci` record does not seed it, because a fresh CI volume has
 nothing to delete and boot cannot yet delete them on a grid that ran 0.15.2 (tap#1502). A record
 that collects from GitHub seeds its own GitHub configuration in its `configurations` section.
