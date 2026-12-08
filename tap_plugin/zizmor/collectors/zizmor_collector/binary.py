@@ -39,6 +39,7 @@ import re
 import shutil
 import subprocess  # noqa: S404 — invoking the pinned scanner IS this collector.
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -80,8 +81,38 @@ class ScanResult:
     reason: str = ""
 
 
+#: The child-process variables the run's ``ctx.scratch_env()`` sets (tap's req-tap-plugin-datadir-scratch-env):
+#: zizmor's home, its temporary directory and the XDG homes. ``scan_environment`` refuses a scratch environment
+#: missing any of them, because each one it lacked would send the scanner to a host default (``/tmp``,
+#: ``~/.cache``) that outlives the run.
+SCRATCH_ENV_VARS: Final[tuple[str, ...]] = ("HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
+
+
 class ZizmorBinaryError(ZizmorCollectorError):
     """The pinned binary is missing, unreadable, or not the pinned version."""
+
+
+class ScanEnvironmentError(ZizmorCollectorError):
+    """The run's scratch environment does not give the scanner every directory it must keep inside the run."""
+
+
+def scan_environment(scratch_env: Mapping[str, str]) -> dict[str, str]:
+    """The whole environment a scan runs with: ``PATH``, the run's scratch environment, and ``ZIZMOR_OFFLINE``.
+
+    ``scratch_env`` is the run's ``ctx.scratch_env()``: ``HOME``, ``TMPDIR`` and the XDG homes, each a directory
+    inside the run's own scratch, which core removes when the run ends (req-zizmor-collector-3). A mapping missing
+    any of :data:`SCRATCH_ENV_VARS` is refused rather than run half-contained; nothing falls back to the system
+    temporary directory. Only those five are taken from it, and no other variable is passed: an offline audit
+    needs no credential, and zizmor reads ``GH_TOKEN`` / ``GITHUB_TOKEN`` / ``ZIZMOR_GITHUB_TOKEN`` from its
+    environment when present, so the child's environment is an allowlist whatever else the mapping carries.
+    """
+    missing = [name for name in SCRATCH_ENV_VARS if not scratch_env.get(name)]
+    if missing:
+        raise ScanEnvironmentError(
+            f"the run's scratch_env() does not set {', '.join(missing)}, so zizmor cannot run inside the run's scratch."
+        )
+    homes = {name: str(scratch_env[name]) for name in SCRATCH_ENV_VARS}
+    return {"PATH": os.environ.get("PATH", ""), **homes, "ZIZMOR_OFFLINE": "1"}
 
 
 def pinned_version() -> str:
@@ -164,14 +195,19 @@ def verify_version() -> tuple[Path, str]:
     return binary, observed
 
 
-def scan(binary: Path, *, target: Path, cwd: Path) -> ScanResult:
+def scan(binary: Path, *, target: Path, env: Mapping[str, str]) -> ScanResult:
     """Audit one workflow file, offline, and return its findings plus what the binary said it ran.
 
     `--no-exit-codes` is deliberate: without it zizmor encodes the highest finding severity in its
     exit status, so "found something" and "failed to run" become the same signal to a caller that
     only looks at the return code. With it, a non-zero status means the tool could not do its job,
     which is the distinction the SCANNED_WORKFLOW outcome depends on.
+
+    `env` is the whole child environment, from :func:`scan_environment`: the run's scratch
+    environment plus `PATH` and `ZIZMOR_OFFLINE`. The process runs in its `HOME`, a directory inside
+    the run's scratch, so neither its working directory nor its home is ever a host default.
     """
+    cwd = env["HOME"]
     argv = [
         str(binary),
         "--offline",
@@ -192,13 +228,13 @@ def scan(binary: Path, *, target: Path, cwd: Path) -> ScanResult:
             capture_output=True,
             text=True,
             timeout=SCAN_TIMEOUT_SECONDS,
-            cwd=str(cwd),
+            cwd=cwd,
             check=False,
             # An offline audit needs no inherited credentials, and zizmor reads GH_TOKEN /
             # GITHUB_TOKEN / ZIZMOR_GITHUB_TOKEN from the environment when present. Handing it a
-            # minimal environment is what makes "this collector needs no credential" true rather
-            # than merely intended.
-            env={"PATH": os.environ.get("PATH", ""), "HOME": str(cwd), "ZIZMOR_OFFLINE": "1"},
+            # minimal environment (scan_environment: PATH, the run's scratch homes, ZIZMOR_OFFLINE)
+            # is what makes "this collector needs no credential" true rather than merely intended.
+            env=dict(env),
         )
     except subprocess.TimeoutExpired:
         return ScanResult(

@@ -1,6 +1,6 @@
 manifest_version = "0"
 plugin_version = "0.4.0" # x-release-please-version
-requires_tap = ">=0.6.4"  # the run report (tap#1447): the collector implements run(self, ctx) and declares its run configuration (0.6.0); 0001_baseline was generated from the models against tap v0.6.4 and depends on its tap_grid chain (0.6.0 reset every chain to one baseline, tap#1397, and the schema floor preflight refuses a pre-reset chain)
+requires_tap = ">=0.7.1"  # the run's own scratch (ctx.scratch_dir() / ctx.scratch_env(), tap's req-tap-plugin-datadir-scratch, 0.7.1) and the boot-record identity block (tap#1759); the run report (tap#1447, 0.6.4): the collector implements run(self, ctx) and declares its run configuration (0.6.0); 0001_baseline was generated from the models against tap v0.6.4 and depends on its tap_grid chain (0.6.0 reset every chain to one baseline, tap#1397, and the schema floor preflight refuses a pre-reset chain)
 slug = "zizmor"
 name = "TAP zizmor"
 description = "GitHub Actions workflow audits, consumed offline onto the grid — zizmor's findings beside the workflows, jobs, rulesets and credentials they concern."
@@ -10,7 +10,7 @@ description = "GitHub Actions workflow audits, consumed offline onto the grid �
 # for FLAGS_WORKFLOW / FLAGS_JOB. Data order (run after github_core has collected) is a
 # Tier-2 concern and stays profile-explicit — see req-zizmor-trigger.
 depends_on = [
-  { slug = "github_core", min_version = "0.15.2", note = "imports github_core models: reads workflow raw_yaml; resolves github_workflow / workflow_job edge endpoints. 0.15.0 is github_core's 0.6 reset release (its own 0001_baseline); 0.15.2 is its first release on the tap 0.6.4 run report, this plugin's floor." },
+  { slug = "github_core", min_version = "0.15.5", note = "imports github_core models: reads workflow raw_yaml; resolves github_workflow / workflow_job edge endpoints. 0.15.0 is github_core's 0.6 reset release (its own 0001_baseline); 0.15.2 was its first release on the tap 0.6.4 run report. Floor v0.15.5: its release on the TAP 0.7.1 floor (tap#1760)." },
 ]
 
 # The author's DECLARED crypto posture (req-tap-plugin-manifest-v0-fips; spec-fips.md declare-vs-decide).
@@ -49,7 +49,7 @@ FLAGS_ACTION__zizmor = "edges/FLAGS_ACTION.edge.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "d33bbb74a859a6a36164db0f26646c791aea27c7858565559c94f5f8a1c52eef"
+sha256 = "c277f9f46a3b6ef7af435069efb6a9f54b4cd085b9debdb75123786c769106d5"
 
 # Seeded data this plugin ships. The schedule is owned HERE rather than by a consumer because
 # the finding set is a property of the scanner and its pin, not of any one product's page: a

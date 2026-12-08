@@ -22,8 +22,8 @@ dynamic = ["version"]
 #   and resolve workflow/job endpoints — a code + vocabulary dependency (downward-only).
 dependencies = [
     "zizmor==1.30.0",
-    # 0.15.2 is github_core's first release on the tap 0.6.4 run report (this plugin's floor).
-    "github-core-tap>=0.15.2,<0.16",
+    # 0.15.5 is github_core's release on the tap 0.7.1 floor (tap#1760), this plugin's floor.
+    "github-core-tap>=0.15.5,<0.16",
 ]
 
 [project.entry-points."tap.plugins"]

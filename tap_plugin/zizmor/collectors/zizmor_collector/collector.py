@@ -34,8 +34,6 @@ it concludes `failed` / `scope_failed`: the audit it began did not land, and the
 
 from __future__ import annotations
 
-import shutil
-import tempfile
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -58,6 +56,7 @@ from tap_cares.collectors.base import CollectorBase
 from tap_cares.models import CollectionJob
 from tap_cares.run_report import Scope
 from tap_cares.runs import RunConclusion, RunStatus
+from tap_plugins.datadir import ScratchUnavailable
 
 if TYPE_CHECKING:
     from tap_cares.run_context import CollectionContext
@@ -75,7 +74,7 @@ _SITE_ACTION_UNRESOLVED = "5c3d"
 _SITE_ID_COLLISION = "9ef0"
 _SITE_AUDIT_SET_EMPTY = "4e3a"
 _SITE_COUNTS_MISMATCH = "2461"
-_SITE_SCRATCH_RESIDUE = "6f09"
+_SITE_SCRATCH_UNAVAILABLE = "d2ba"
 _SITE_RUN_FINISHED = "f9da"
 _SITE_NO_WORKFLOW_ENDPOINT = "807b"
 _SITE_UPSTREAM_ACTIVE = "a22a"
@@ -177,21 +176,26 @@ class ZizmorCollector(CollectorBase):
         run_uuid = identity.run_id(self.config.collection_job_entity_id)
         state = _RunState(run_uuid=run_uuid, scanner_version=version, started_at=started_at)
 
-        scratch_root = Path(tempfile.mkdtemp(prefix="tap-zizmor-"))
+        # The run's own scratch (req-zizmor-collector-3; tap's req-tap-plugin-datadir-scratch and -scratch-env):
+        # the materialized workflow tree goes in `ctx.scratch_dir()`, and the scanner's working directory, HOME,
+        # TMPDIR and XDG homes come from `ctx.scratch_env()`. Core creates that directory for this run alone and
+        # removes it when the run ends, however it ends, so nothing here makes or removes a temporary directory.
+        # A context with no run behind it, or a scratch environment missing a variable, aborts the run: there is
+        # no fallback to the system temporary directory.
         try:
-            run_root = scratch_root / str(run_uuid)
-            run_root.mkdir(parents=True)
-            for workflow in workflows:
-                self._process_workflow(ctx, workflow, binary=binary, run_root=run_root, state=state)
-        finally:
-            shutil.rmtree(scratch_root, ignore_errors=True)
-            if scratch_root.exists():
-                ctx.report.warn(
-                    _SITE_SCRATCH_RESIDUE,
-                    "SCRATCH_NOT_REMOVED",
-                    "The per-run scratch tree could not be fully removed.",
-                    message_data={"scratch_root": str(scratch_root)},
-                )
+            run_root = Path(ctx.scratch_dir()) / "workflows"
+            env = binary_mod.scan_environment(ctx.scratch_env())
+            run_root.mkdir(mode=0o700)
+        except (ScratchUnavailable, binary_mod.ScanEnvironmentError, OSError) as exc:
+            self._abort(
+                ctx,
+                _SITE_SCRATCH_UNAVAILABLE,
+                "SCRATCH_UNAVAILABLE",
+                f"The run's scratch could not hold the workflow tree or the scanner's home, so nothing was scanned: {exc}",
+            )
+            raise  # pragma: no cover — _abort always raises.
+        for workflow in workflows:
+            self._process_workflow(ctx, workflow, binary=binary, run_root=run_root, env=env, state=state)
 
         # Re-check before landing anything (closes the check/use race the first guard cannot).
         # The guard at the top of run() only proves no collection was in flight when we STARTED;
@@ -229,6 +233,7 @@ class ZizmorCollector(CollectorBase):
         *,
         binary: Path,
         run_root: Path,
+        env: dict[str, str],
         state: _RunState,
     ) -> None:
         workflow_endpoint = workflow.entity_id
@@ -279,7 +284,7 @@ class ZizmorCollector(CollectorBase):
             )
             return
 
-        result = binary_mod.scan(binary, target=target.file_path, cwd=run_root)
+        result = binary_mod.scan(binary, target=target.file_path, env=env)
         state.audits_scheduled |= result.audits_scheduled
         state.audits_skipped.update(result.audits_skipped)
 
