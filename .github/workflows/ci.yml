@@ -29,6 +29,6 @@ jobs:
     # block, tap#1759; run scratch, ctx.scratch_dir() / ctx.scratch_env()). The plugin's 0001_baseline was
     # generated from its models against v0.6.4, and plugin-ci's harness runs `makemigrations --check`
     # over them. Renovate does not track this pin: move it with the floor.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@9556e3670b1bc90351bae0b89fd4bb5f6fc2e831 # v0.7.1
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@8c399f8a2b91a7bb0aaafb97a9b39fcd425b3926 # v0.7.1
     with:
       plugin_slug: zizmor
