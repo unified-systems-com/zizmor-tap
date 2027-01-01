@@ -50,6 +50,7 @@ def _run() -> ZizmorRun:
     result = create_node(
         "zizmor__run",
         {
+            "tap_run_id": str(uuid.uuid4()),
             "scanner_version": "1.30.0",
             "persona": "Auditor",
             "audit_set": ["template-injection"],

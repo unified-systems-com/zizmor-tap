@@ -27,5 +27,6 @@
         "description": "The `uses:` value exactly as written at the site the finding names, ref included (`actions/checkout@v4`). Carried whole rather than split into path and ref: the ref is derivable from this string, and storing both would be the same fact written twice. What the pin MEANS — its kind, whether it is immutable, what it resolved to — is github_core's `USES_ACTION` edge's fact, never re-derived here."
       }
     }
-  }
+  },
+  "at_most_one_live_per_source": false
 }

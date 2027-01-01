@@ -6,18 +6,25 @@ Inside a real run `ctx.scratch_dir()` is a private directory core made for that 
 HOME, TMPDIR and the XDG homes inside it (tap's req-tap-plugin-datadir-scratch / -scratch-env). `ScratchContext`
 does the same over a test's directory, laying the environment out with core's own `scratch_env`, and counts how
 often each is asked.
+
+It also stamps as a run does. The run node is run-minted (req-zizmor-run-3), and core fills its `tap_run_id`
+with the collection job's id only when a run is behind the context. These contexts have none, so
+`ScratchContext.import_grift` applies core's own `stamp_run_minted` with the configuration's job id before the
+import. `test_zizmor_scratch.py` holds the one test that goes through a real run and reads core's stamp.
 """
 
 from __future__ import annotations
 
 import uuid
 from pathlib import Path
-
-from tap_plugin.zizmor.collectors.zizmor_collector.collector import ZizmorCollector
+from typing import Any
 
 from tap_cares.collectors.config import CollectorConfig
 from tap_cares.run_context import CollectionContext
+from tap_cares.run_lifecycle import stamp_run_minted
 from tap_plugins.datadir import scratch_env as core_scratch_env
+
+from tap_plugin.zizmor.collectors.zizmor_collector.collector import ZizmorCollector
 
 
 def collector() -> ZizmorCollector:
@@ -48,6 +55,11 @@ class ScratchContext(CollectionContext):
         self.run_dir = run_dir
         self.scratch_dir_calls = 0
         self.scratch_env_calls = 0
+
+    def import_grift(self, document: Any, *, dangling_edge_mode: str) -> Any:
+        refused = stamp_run_minted(document, self.config.collection_job_entity_id)
+        assert not refused, refused
+        return super().import_grift(document, dangling_edge_mode=dangling_edge_mode)
 
     def scratch_dir(self) -> Path:
         self.scratch_dir_calls += 1

@@ -43,15 +43,19 @@
 
 ## Requires
 
-- tap **>= 0.7.1**. The collector keeps the materialized workflow tree in the run's own scratch
+- tap **>= 0.10.0-rc.2**. tap 0.10 is a breaking release: it boots fresh grids only, requires
+  `install.offline` in boot records and `at_most_one_live_per_source` on every edge type, requires
+  a collector's run configuration to state `reconcile_authority` and `reconcile_budget`, and serves
+  pages under a policy that runs no inline script. The floor is rc.2 and not rc.1 because rc.2 is
+  the first 0.10 tag in which a re-imported edge is not versioned for its name. The collector keeps the materialized workflow tree in the run's own scratch
   (`ctx.scratch_dir()`) and runs zizmor with its working directory, `HOME`, `TMPDIR` and XDG homes
   from `ctx.scratch_env()` (0.7.1); core removes that scratch when the run ends. The `ci` record
   carries the 0.7.1 boot-record identity block (tap#1759). The collector reports through the run
   context (`run(self, ctx)`, the 0.6.4 run report), declares a run configuration (0.6.0), and the
   plugin ships one `0001_baseline` migration generated against tap v0.6.4 (the 0.6.0 reset). A
   database migrated on the pre-0.6 chain is reloaded, not migrated.
-- github_core **>= 0.15.5**, its release on the tap 0.7.1 floor. The `ci` record pins v0.15.5 and
-  its dependencies at their 0.7.1-floor releases. Since github_core 0.15.3 both its collectors are
+- github_core **>= 0.16.0**, its release on tap 0.10. The `ci` record pins v0.16.0 and
+  its dependencies at their tap 0.10 releases. Since github_core 0.15.3 both its collectors are
   configurable: their configurations name the `github_core:collector` credential, so a record that
   collects from GitHub seeds its own GitHub configuration, and the credential-free `ci` record
   seeds none (it does not seed github_core's `run_configuration` bundle, which only deletes 0.15's

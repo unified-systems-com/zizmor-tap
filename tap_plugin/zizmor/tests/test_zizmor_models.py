@@ -5,12 +5,14 @@ Service-layer setup throughout; the ORM is reached only to read back projections
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from django.utils import timezone
-from tap_plugin.zizmor.models import ZizmorFinding
-
 from tap_grid.models import Entity
 from tap_grid.services import create_node
+
+from tap_plugin.zizmor.models import ZizmorFinding
 from tap_plugin.zizmor.tests.conftest import dimension_view
 
 FINDING = "zizmor__finding"
@@ -94,6 +96,7 @@ class TestZizmorRun:
         result = create_node(
             RUN,
             {
+                "tap_run_id": str(uuid.uuid4()),
                 "scanner_version": "1.30.0",
                 "persona": "Auditor",
                 "audit_set": ["template-injection", "unpinned-uses"],
@@ -115,11 +118,12 @@ class TestZizmorRun:
 
     def test_completed_outcome_requires_evidence_of_a_scan(self) -> None:
         """An `ok` run with no source, no audit set and no coverage is a lie the model refuses."""
-        empty_ok = create_node(RUN, {"scanner_version": "1.30.0", "persona": "Auditor", "outcome": "ok"})
+        empty_ok = create_node(RUN, {"tap_run_id": str(uuid.uuid4()), "scanner_version": "1.30.0", "persona": "Auditor", "outcome": "ok"})
         assert not empty_ok.success
         no_source = create_node(
             RUN,
             {
+                "tap_run_id": str(uuid.uuid4()),
                 "scanner_version": "1.30.0",
                 "persona": "Auditor",
                 "outcome": "ok",
@@ -132,12 +136,12 @@ class TestZizmorRun:
         assert not no_source.success
         negative_count_value = create_node(
             RUN,
-            {"scanner_version": "1.30.0", "persona": "Auditor", "counts_by_severity": {"High": -1}},
+            {"tap_run_id": str(uuid.uuid4()), "scanner_version": "1.30.0", "persona": "Auditor", "counts_by_severity": {"High": -1}},
         )
         assert not negative_count_value.success
 
     def test_outcome_enum_and_non_negative_counts(self) -> None:
-        bad_outcome = create_node(RUN, {"scanner_version": "1.30.0", "persona": "Auditor", "outcome": "green"})
+        bad_outcome = create_node(RUN, {"tap_run_id": str(uuid.uuid4()), "scanner_version": "1.30.0", "persona": "Auditor", "outcome": "green"})
         assert not bad_outcome.success
-        negative = create_node(RUN, {"scanner_version": "1.30.0", "persona": "Auditor", "workflows_evaluated": -1})
+        negative = create_node(RUN, {"tap_run_id": str(uuid.uuid4()), "scanner_version": "1.30.0", "persona": "Auditor", "workflows_evaluated": -1})
         assert not negative.success

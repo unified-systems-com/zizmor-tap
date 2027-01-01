@@ -12,14 +12,16 @@ Both refusals are asserted here rather than left to the collector's good manners
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from django.utils import timezone
-from tap_plugin.zizmor.models import ZizmorFinding, ZizmorRun
-
 from tap_grid.exceptions import EdgePropertyValidationError
 from tap_grid.models import Entity
 from tap_grid.registry import get_model_class
 from tap_grid.services import create_edge, create_node
+
+from tap_plugin.zizmor.models import ZizmorFinding, ZizmorRun
 from tap_plugin.zizmor.tests.conftest import dimension_view
 
 PRODUCED_FINDING = "PRODUCED_FINDING__zizmor"
@@ -46,6 +48,7 @@ def _run() -> ZizmorRun:
     return _create(
         "zizmor__run",
         {
+            "tap_run_id": str(uuid.uuid4()),
             "scanner_version": "1.30.0",
             "persona": "Auditor",
             "started_at": timezone.now().isoformat(),
