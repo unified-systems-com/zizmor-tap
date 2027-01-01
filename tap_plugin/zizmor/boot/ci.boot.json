@@ -5,8 +5,9 @@
     "secret_key": "environment",
     "note": "Development and CI: TAP_GRID_ID and SECRET_KEY come from the environment, and no initializer runs (tap#1731)."
   },
-  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (github_core and its own closure: identity_core, git_core, compliance_core, computing_core, sigstore_core) plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population seeds github_core's workflow page, then zizmor's own bundles (offline). No github_core run configuration: since github_core 0.15.3 both its collectors are configurable, and a configurable collector's configuration names a credential, which this record never carries; github_core's run_configuration bundle now only deletes 0.15's not-configurable seeds, which a fresh CI volume never has. DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
+  "description": "zizmor CI record (req-boot-bootstrap-ci-record, tap#365) — the stack this plugin's own tests run in, and the one claim per-plugin CI is allowed to make: that zizmor is correct against the dependencies it DECLARES and nothing else. Install set is exactly the depends_on closure (github_core and its own closure: identity_core, git_core, compliance_core, computing_core, sigstore_core) each pinned to its release on tap 0.10 (tap#1760) and fetched because install.offline is false, plus zizmor itself; the consumer flips the self entry to editable so the CHECKOUT under test runs, not the pinned revision. Population seeds github_core's workflow page, then zizmor's own bundles (offline). No github_core run configuration: since github_core 0.15.3 both its collectors are configurable, and a configurable collector's configuration names a credential, which this record never carries; github_core's run_configuration bundle now only deletes 0.15's not-configurable seeds, which a fresh CI volume never has. DELIBERATELY EXCLUDED: every other plugin, all credentials, all required_secrets, and any population step that reaches the network — so a fork can run this lane and a nightly cannot flake on a third party (req-boot-bootstrap-ci-record-5). Reproduce CI exactly: spawn --from 'git+https://github.com/unified-systems-com/zizmor-tap@97190065bff3a88d4c2a2aa52926660708bf167f#ci' --dev-plugins zizmor",
   "install": {
+    "offline": false,
     "plugins": [
       {
         "slug": "identity_core",
@@ -14,8 +15,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/identity-core-tap",
-          "rev": "v0.2.1",
-          "commit": "c9ff3babf2f1d5dcb5bc5aa0d477540580589ef8"
+          "rev": "v0.3.0",
+          "commit": "8f77a10c19c89c20b67cb742fa6606713b4a4cb2"
         }
       },
       {
@@ -24,8 +25,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/git-core-tap",
-          "rev": "v0.2.1",
-          "commit": "fffdfbaaaa0776b2d0471867471b3563d9f59eba"
+          "rev": "v0.3.0",
+          "commit": "d84650037a68e6d547689f0b8be2d182ca70c258"
         }
       },
       {
@@ -34,8 +35,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/compliance-core-tap",
-          "rev": "v0.9.3",
-          "commit": "0a1c25ab5747d93f412f42f118e3efb1f195bc14"
+          "rev": "v0.10.0",
+          "commit": "813b70b7e689451ef3a92f52ee070884f4254a35"
         }
       },
       {
@@ -44,8 +45,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/computing-core-tap",
-          "rev": "v0.13.1",
-          "commit": "b41a1daeaa3899820e00a826546485ec2ddbe2cb"
+          "rev": "v0.18.0",
+          "commit": "66f81fe532b991ac6ebaa2c79b1322156a923574"
         }
       },
       {
@@ -54,8 +55,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/sigstore-core-tap",
-          "rev": "v0.7.0",
-          "commit": "44fdadd5d8e8348a8d3c85ab49c3497c05539f30"
+          "rev": "v0.8.0",
+          "commit": "151781cd14a5108b630e0e69cab004558abb412d"
         }
       },
       {
@@ -64,8 +65,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/github-core-tap",
-          "rev": "v0.15.5",
-          "commit": "6b7d094106862dfe7dc9254bf317f1f4b063424b"
+          "rev": "v0.16.0",
+          "commit": "42bbeb02ea87b633847697635419b0fe20308f84"
         }
       },
       {

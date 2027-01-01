@@ -46,16 +46,7 @@
         {% endfor %}{% endfor %}
     </ol>
     {% endif %}
-    {% if callouts %}
-    <script>
-    (function () {
-        document.querySelectorAll(".tap-zizmor-annot__grid").forEach(function (grid) {
-            var first = grid.querySelector(".tap-zizmor-annot__note");
-            if (first) { grid.scrollTop = Math.max(0, first.offsetTop - grid.clientHeight / 4); }
-        });
-    })();
-    </script>
-    {% endif %}
+    {# No inline script (tap 0.10 page policy): zizmor/js/panels.js scrolls the first callout into view. #}
     {% else %}
         <p class="tap-zizmor-src__cap">github_core has no collected body for this workflow, so the file cannot be shown{% if callouts %} — the findings zizmor recorded on it are listed instead{% endif %}.</p>
         {% if callouts %}

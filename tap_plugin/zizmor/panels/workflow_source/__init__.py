@@ -53,7 +53,7 @@ class ZizmorWorkflowSourcePanelType:
     label: ClassVar[str] = "zizmor Workflow Source"
     view: ClassVar[str] = "zizmor/panels/workflow_source.html"
     css: ClassVar[list[str]] = ["zizmor/css/panels.css"]
-    js: ClassVar[list[str]] = []
+    js: ClassVar[list[str]] = ["zizmor/js/panels.js"]
     editor_view: ClassVar[str] = ""
     config_defaults: ClassVar[dict[str, Any]] = {}
 

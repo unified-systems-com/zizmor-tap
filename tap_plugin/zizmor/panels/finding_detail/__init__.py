@@ -86,7 +86,7 @@ class ZizmorFindingDetailPanelType:
     label: ClassVar[str] = "zizmor Finding"
     view: ClassVar[str] = "zizmor/panels/finding_detail.html"
     css: ClassVar[list[str]] = ["zizmor/css/panels.css"]
-    js: ClassVar[list[str]] = []
+    js: ClassVar[list[str]] = ["zizmor/js/panels.js"]
     editor_view: ClassVar[str] = ""
     config_defaults: ClassVar[dict[str, Any]] = {}
 

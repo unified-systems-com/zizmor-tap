@@ -140,6 +140,7 @@ def test_the_findings_table_surfaces_first_seen_alongside_last_seen() -> None:
 
 def _run(**overrides: Any) -> ZizmorRun:
     fields: dict[str, Any] = {
+        "tap_run_id": str(uuid.uuid4()),
         "scanner_version": "1.30.0",
         "persona": "Auditor",
         "audit_set": [f"audit-{i}" for i in range(36)],

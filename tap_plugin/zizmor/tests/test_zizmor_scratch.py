@@ -22,7 +22,20 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from tap_plugin.zizmor.collectors.zizmor_collector import binary
+from tap.pytest_harness import isolated_registry
+from tap_auth.actors import BOOTLOADER, acting_as, get_builtin_actor
+from tap_cares.models import Collector
+from tap_cares.registry import (
+    collector_registry,
+    reconcile_collector_nodes,
+    register_collector,
+)
+from tap_cares.services import run_collection
+from tap_plugins.datadir._scratch import SCRATCH_ENV_DIRS
+from tap_plugins.seeding import resolve_tap_plugin, seed_plugin
+
+from tap_plugin.zizmor.collectors.zizmor_collector import binary, identity
+from tap_plugin.zizmor.collectors.zizmor_collector.collector import ZizmorCollector
 from tap_plugin.zizmor.collectors.zizmor_collector.errors import ZizmorCollectorError
 from tap_plugin.zizmor.models.run import ZizmorRun
 from tap_plugin.zizmor.tests.run_context_support import (
@@ -31,9 +44,11 @@ from tap_plugin.zizmor.tests.run_context_support import (
     collector,
     scratch_context,
 )
-from tap_plugin.zizmor.tests.test_zizmor_corpus import CORPUS_REPO, _seed_upstream_collection, _seed_workflow
-
-from tap_plugins.datadir._scratch import SCRATCH_ENV_DIRS
+from tap_plugin.zizmor.tests.test_zizmor_corpus import (
+    CORPUS_REPO,
+    _seed_upstream_collection,
+    _seed_workflow,
+)
 
 WORKFLOW_PATH = ".github/workflows/ci.yml"
 WORKFLOW_YAML = (
@@ -104,6 +119,57 @@ def test_the_scanners_cwd_home_tmpdir_and_xdg_homes_are_the_runs_scratch(
     for name in binary.SCRATCH_ENV_VARS:
         assert Path(seen[name]).is_dir() and Path(seen[name]).resolve().is_relative_to(ctx.run_dir.resolve())
     assert seen["GH_TOKEN"] == "" and seen["ZIZMOR_OFFLINE"] == "1"
+
+
+def test_one_run_node_per_run_keyed_on_cores_run_id(
+    db: None, tmp_path: Path, system_tmp: Path, wrapped_zizmor: Path
+) -> None:
+    """req-zizmor-run-3: the run node is run-minted, and the same run's batch imported twice is one node.
+
+    The collector sends the node's entity id (derived from the collection job) and no `tap_run_id`. The second
+    import in the same job must find the same row by both the id and the key. The stamp here is the test
+    context's (`run_context_support`); the next test reads core's own.
+    """
+    _seed_one_workflow()
+    zizmor = collector()
+    ctx = scratch_context(zizmor, tmp_path)
+
+    zizmor.run(ctx)
+    first = ZizmorRun.objects.get()
+    # The same job again, as a re-import of the run's batch: a context reports one run, so it is a new one.
+    again_dir = tmp_path / "again"
+    again_dir.mkdir(mode=0o700)
+    again_ctx = ScratchContext(zizmor, again_dir)
+    zizmor.run(again_ctx)
+
+    for each in (ctx, again_ctx):
+        assert each.report.error_count() == 0, each.report.entries("error")
+    again = ZizmorRun.objects.get()
+    assert again.entity_id == first.entity_id == identity.run_id(zizmor.config.collection_job_entity_id)
+    assert str(again.tap_run_id) == str(first.tap_run_id) == str(zizmor.config.collection_job_entity_id)
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "search_readonly"])
+def test_a_real_run_stamps_the_run_node_with_the_jobs_id() -> None:
+    """req-zizmor-run-3, through core's `run_collection`: the collector names no run and core fills the stamp."""
+    _seed_one_workflow()
+    with isolated_registry(collector_registry):
+        register_collector(
+            key="zizmor", scope="zizmor", cls=ZizmorCollector, name="zizmor", description="fixture"
+        )
+        reconcile_collector_nodes()
+        # A not-configurable collector runs on the configuration its plugin seeds.
+        actor = get_builtin_actor(BOOTLOADER)
+        with acting_as(actor):
+            (seeded,) = seed_plugin(resolve_tap_plugin("zizmor"), actor=actor, bundle_name="run_configuration")
+        assert seeded.read_error is None and not seeded.result.errors, seeded
+        job = run_collection(Collector.objects.get(collector_registry="zizmor:zizmor"))
+    job.refresh_from_db()
+    assert (job.status, job.conclusion) == ("complete", "complete"), job.report
+
+    run = ZizmorRun.objects.get()
+    assert run.tap_run_id == job.entity_id
+    assert run.entity_id == identity.run_id(job.entity_id)
 
 
 def test_nothing_is_written_outside_the_runs_scratch(

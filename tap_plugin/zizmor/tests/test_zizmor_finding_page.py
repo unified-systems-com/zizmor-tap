@@ -221,6 +221,7 @@ def test_the_producing_run_is_reachable_from_the_finding(db: None) -> None:
     r = create_node(
         "zizmor__run",
         {
+            "tap_run_id": str(uuid.uuid4()),
             "scanner_version": "1.30.0",
             "persona": "Auditor",
             "outcome": "ok",
@@ -281,3 +282,19 @@ def test_section_config_splits_head_from_body(db: None) -> None:
     assert (head["show_head"], head["show_body"]) == (True, False)
     assert (body["show_head"], body["show_body"]) == (False, True)
     assert (both["show_head"], both["show_body"]) == (True, True)
+
+
+def test_the_scrolling_panels_load_their_script_and_carry_none_inline() -> None:
+    """tap 0.10 runs no inline script: the two panels that scroll name the static file, and their templates hold none."""
+    from pathlib import Path
+
+    from django.contrib.staticfiles import finders
+
+    from tap_plugin.zizmor.panels.finding_detail import ZizmorFindingDetailPanelType
+    from tap_plugin.zizmor.panels.workflow_source import ZizmorWorkflowSourcePanelType
+
+    for panel_type in (ZizmorFindingDetailPanelType, ZizmorWorkflowSourcePanelType):
+        assert panel_type.js == ["zizmor/js/panels.js"]
+    assert finders.find("zizmor/js/panels.js")
+    templates = Path(__file__).resolve().parent.parent / "templates" / "zizmor" / "panels"
+    assert [t.name for t in sorted(templates.glob("*.html")) if "<script" in t.read_text(encoding="utf-8")] == []

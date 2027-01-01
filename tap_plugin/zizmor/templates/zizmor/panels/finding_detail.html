@@ -139,14 +139,7 @@
                     </tbody>
                 </table>
             </div>
-            <script>
-            (function () {
-                document.querySelectorAll(".tap-zizmor-src").forEach(function (box) {
-                    var hit = box.querySelector("[data-hit]");
-                    if (hit) { box.scrollTop = Math.max(0, hit.offsetTop - box.clientHeight / 3); }
-                });
-            })();
-            </script>
+            {# No inline script (tap 0.10 page policy): zizmor/js/panels.js scrolls the flagged line into view. #}
             {% endif %}
         </section>
 

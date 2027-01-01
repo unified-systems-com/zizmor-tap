@@ -19,7 +19,7 @@
 | Pages | `req-zizmor-page-landing`, `req-zizmor-page-run`, `req-zizmor-page-finding`; one requirement per panel type (`req-zizmor-panel-*`) |
 | Persona | Fixed `auditor` in v0, recorded on every run and finding; configurable = `req-zizmor-persona` (Backlog, tap#308 / tap#310) |
 | Boot records | `ci` (in-package, `req-boot-bootstrap-ci-record`) and `ci/nightly.boot.json`. The corpus proof is a TEST, not a seeded record — `req-zizmor-record` |
-| Requires | tap `>=0.7.1` (the run's own scratch, `ctx.scratch_dir()` / `ctx.scratch_env()`, and the boot-record identity block; before it, the 0.6.4 run report, `req-tap-cares-run-report`, and the 0.6.0 migration reset and run configurations) and github_core `>=0.15.5`, its release on the tap 0.7.1 floor — see [Migrations And Core Floor](#migrations-and-core-floor) |
+| Requires | tap `>=0.10.0-rc.2` (tap 0.10's fresh-grid boot, stated edge and reconcile keys, and page policy; before it, 0.7.1 for the run's own scratch, `ctx.scratch_dir()` / `ctx.scratch_env()`, and the boot-record identity block; before it, the 0.6.4 run report, `req-tap-cares-run-report`, and the 0.6.0 migration reset and run configurations) and github_core `>=0.16.0`, its release on tap 0.10 — see [Migrations And Core Floor](#migrations-and-core-floor) |
 
 **Entry points**
 
@@ -406,12 +406,20 @@ run records what it scanned (`SCANNED_WORKFLOW__zizmor`, run → workflow, with 
 workflow with no `SCANNED_WORKFLOW` edge from the current run renders as *not observed by this scanner* in
 every consumer. The four online-only audits are recorded as `skipped` on every v0 run.
 
+The run node is a run's own result, so its type is run-minted (tap's `req-tap-cares-run-id`): core
+stamps the node with the run's id as `tap_run_id`, and that stamp is the node's whole natural key, one
+node per run. The collector sends no `tap_run_id`. It still sends the node's entity id, derived from the
+same collection job, because the run's edges name that id as their source; on a re-import of the same
+run's batch the id and the key name the same row. A writer outside a collector run supplies `tap_run_id`
+itself.
+
 #### Acceptance Criteria
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
 | req-zizmor-run-1 | Not Scanned Is Visible | Proposed | Remove one workflow's `SCANNED_WORKFLOW` edge from the current run; the findings table shows it as *not observed by this scanner*, not as clean. | The three-states rule, mechanized. |
 | req-zizmor-run-2 | Counts Match | Implemented | A run's recorded finding counts equal the findings reachable from it by `PRODUCED_FINDING`; a mismatch fails the collector's own post-check. | Presence is not correctness. |
+| req-zizmor-run-3 | One Run Node Per Run | Implemented | A collector run lands one `zizmor__run` whose `tap_run_id` is the collection job's id; importing the same run's batch again leaves one node with the same entity id and the same `tap_run_id`. | tap 0.10. The type inherits core's `RunMinted`; before 0.10 the node was tied to its run only by its derived entity id. |
 
 ### Page: Landing
 ----
@@ -835,8 +843,14 @@ clean, and `ZizmorRun.workflows_no_yaml` already treated it as its own state.
 
 ## Migrations And Core Floor
 
-The plugin requires tap `>=0.7.1` (`requires_tap` in `tap-plugin.toml`), and github_core `>=0.15.5`,
-its release on that floor. 0.7.1 is the floor because the collector keeps its files in the run's own
+The plugin requires tap `>=0.10.0-rc.2` (`requires_tap` in `tap-plugin.toml`), and github_core `>=0.16.0`,
+its release on tap 0.10. tap 0.10 is a breaking release: it boots fresh grids only; a boot record states
+`install.offline`; every edge type states `at_most_one_live_per_source` (false on all five here, as they
+behaved before); a collector's run configuration states `reconcile_authority` and `reconcile_budget`
+(false and 0 in this plugin's seed: the collector records no reconcile surface and retires nothing); and
+pages run no inline script, so the two panels that scrolled their flagged lines into view load
+`zizmor/js/panels.js` instead. The floor is rc.2 and not rc.1 because rc.2 is the first 0.10 tag in
+which a re-imported edge is not versioned for its name. Before 0.10 the floor was 0.7.1, because the collector keeps its files in the run's own
 scratch (`ctx.scratch_dir()` / `ctx.scratch_env()`, `req-zizmor-collector-3`), which 0.7.1 introduced,
 and because the `ci` record carries 0.7.1's boot-record identity block (tap#1759: `grid_id` and
 `secret_key` from the environment). Before it the floor was tap 0.6.4, for the reasons that follow,

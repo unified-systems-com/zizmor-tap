@@ -9,10 +9,11 @@ from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from tap_plugin.zizmor.models.finding import PERSONAS
-
+from tap_cares.runs import RunMinted
 from tap_grid.event_time import NO_EVENT_TIME, NoEventTime
 from tap_grid.models import BaseModel
+
+from tap_plugin.zizmor.models.finding import PERSONAS
 
 OUTCOMES: tuple[str, ...] = ("running", "ok", "partial", "failed", "skipped")
 # Outcomes that assert a scan happened. An `ok` run with no coverage, no source and no audit set
@@ -22,8 +23,14 @@ COMPLETED_OUTCOMES: tuple[str, ...] = ("ok", "partial")
 _COUNTS_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
 
 
-class ZizmorRun(BaseModel):
+class ZizmorRun(RunMinted, BaseModel):
     """One collector execution: version, persona, source collection, coverage, counts.
+
+    A run's own result, so the type is run-minted (tap's req-tap-cares-run-id): core stamps each
+    node with the run's id as `tap_run_id`, which is the whole natural key, one node per run. The
+    collector sends no `tap_run_id`; it still sends the node's entity id, derived from the same
+    collection job (`identity.run_id`), because the run's edges name it as their source. A writer
+    outside a collector run (a fixture, a standalone import) supplies `tap_run_id` itself.
 
     Spec: specs/spec-zizmor-v0.md (req-zizmor-run)
     """
@@ -36,6 +43,7 @@ class ZizmorRun(BaseModel):
         "the finding counts its PRODUCED edges must add up to."
     )
     ENTITY_ICON: ClassVar[str] = "zizmor-run"
+    NATURAL_KEY: ClassVar[tuple[str, ...]] = ("tap_run_id",)
     # Event time (req-grid-entity-event-time): none. A run is one execution of this collector, and
     # started_at / finished_at are its own clock (datetime.now in the collector): collection time,
     # never declared (rule 13). Both stay typed fields (rule 14).
