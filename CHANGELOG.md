@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.4.1...v0.5.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* needs tap 0.10.0-rc.2 or later and a fresh grid.
+
+### Bug Fixes
+
+* run on tap 0.10 ([5fe88f8](https://github.com/unified-systems-com/zizmor-tap/commit/5fe88f8d27f69070407186078e8c4b1881fe8682))
+
 ## [0.4.1](https://github.com/unified-systems-com/zizmor-tap/compare/v0.4.0...v0.4.1) (2026-12-08)
 
 
