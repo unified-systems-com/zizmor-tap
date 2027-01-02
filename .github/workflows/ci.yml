@@ -25,10 +25,10 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    # Pinned to unified-systems-com/tap v0.10.0-rc.2 (4f294f6e1749), the manifest floor (tap 0.10: fresh
+    # Pinned to unified-systems-com/tap v0.10.1 (c71ae9158852), the manifest floor (tap 0.10: fresh
     # grids only, stated edge and reconcile keys, the page policy). The plugin's 0001_baseline was
     # generated from its models against v0.6.4, and plugin-ci's harness runs `makemigrations --check`
     # over them. Renovate does not track this pin: move it with the floor.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@4f294f6e17497bae7ba8a919a72179a26d856877 # v0.10.0-rc.2
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@c71ae91588523b21bfba9a838782ae9f25169fab # v0.10.1
     with:
       plugin_slug: zizmor
