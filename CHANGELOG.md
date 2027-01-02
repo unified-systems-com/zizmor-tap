@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1](https://github.com/unified-systems-com/zizmor-tap/compare/v0.5.0...v0.5.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* require tap 0.10.0 ([e5d56b5](https://github.com/unified-systems-com/zizmor-tap/commit/e5d56b5651b44ada3966c42a282802b37d92bae0))
+* require tap 0.10.1 ([0773bfd](https://github.com/unified-systems-com/zizmor-tap/commit/0773bfddb9197c4e9797cbb0bb1039f83390b4f2))
+* require tap 0.10.1 ([9126bec](https://github.com/unified-systems-com/zizmor-tap/commit/9126bec255c4c87364253f98f3f3535b736721ca))
+
 ## [0.5.0](https://github.com/unified-systems-com/zizmor-tap/compare/v0.4.1...v0.5.0) (2027-01-01)
 
 
