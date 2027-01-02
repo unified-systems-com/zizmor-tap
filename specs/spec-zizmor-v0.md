@@ -19,7 +19,7 @@
 | Pages | `req-zizmor-page-landing`, `req-zizmor-page-run`, `req-zizmor-page-finding`; one requirement per panel type (`req-zizmor-panel-*`) |
 | Persona | Fixed `auditor` in v0, recorded on every run and finding; configurable = `req-zizmor-persona` (Backlog, tap#308 / tap#310) |
 | Boot records | `ci` (in-package, `req-boot-bootstrap-ci-record`) and `ci/nightly.boot.json`. The corpus proof is a TEST, not a seeded record — `req-zizmor-record` |
-| Requires | tap `>=0.10.0` (tap 0.10's fresh-grid boot, stated edge and reconcile keys, and page policy; before it, 0.7.1 for the run's own scratch, `ctx.scratch_dir()` / `ctx.scratch_env()`, and the boot-record identity block; before it, the 0.6.4 run report, `req-tap-cares-run-report`, and the 0.6.0 migration reset and run configurations) and github_core `>=0.16.0`, its release on tap 0.10 — see [Migrations And Core Floor](#migrations-and-core-floor) |
+| Requires | tap `>=0.10.1` (tap 0.10's fresh-grid boot, stated edge and reconcile keys, and page policy; before it, 0.7.1 for the run's own scratch, `ctx.scratch_dir()` / `ctx.scratch_env()`, and the boot-record identity block; before it, the 0.6.4 run report, `req-tap-cares-run-report`, and the 0.6.0 migration reset and run configurations) and github_core `>=0.16.0`, its release on tap 0.10 — see [Migrations And Core Floor](#migrations-and-core-floor) |
 
 **Entry points**
 
@@ -843,7 +843,7 @@ clean, and `ZizmorRun.workflows_no_yaml` already treated it as its own state.
 
 ## Migrations And Core Floor
 
-The plugin requires tap `>=0.10.0` (`requires_tap` in `tap-plugin.toml`), and github_core `>=0.16.0`,
+The plugin requires tap `>=0.10.1` (`requires_tap` in `tap-plugin.toml`), and github_core `>=0.16.0`,
 its release on tap 0.10. tap 0.10 is a breaking release: it boots fresh grids only; a boot record states
 `install.offline`; every edge type states `at_most_one_live_per_source` (false on all five here, as they
 behaved before); a collector's run configuration states `reconcile_authority` and `reconcile_budget`

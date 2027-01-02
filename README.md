@@ -43,7 +43,7 @@
 
 ## Requires
 
-- tap **>= 0.10.0**. tap 0.10 is a breaking release: it boots fresh grids only, requires
+- tap **>= 0.10.1**. tap 0.10 is a breaking release: it boots fresh grids only, requires
   `install.offline` in boot records and `at_most_one_live_per_source` on every edge type, requires
   a collector's run configuration to state `reconcile_authority` and `reconcile_budget`, and serves
   pages under a policy that runs no inline script. During the candidates the floor was rc.2 and not rc.1 because rc.2 was

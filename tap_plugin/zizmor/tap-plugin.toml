@@ -1,6 +1,6 @@
 manifest_version = "0"
 plugin_version = "0.5.0" # x-release-please-version
-requires_tap = ">=0.10.0"  # tap 0.10 is a breaking release: it boots fresh grids only, and it requires install.offline in boot records and at_most_one_live_per_source on edge types (unified-systems-com/tap#1760)
+requires_tap = ">=0.10.1"  # tap 0.10 is a breaking release: it boots fresh grids only, and it requires install.offline in boot records and at_most_one_live_per_source on edge types (unified-systems-com/tap#1760); 0.10.1 is the floor because its import measures a stored name built from a date field the way the writer stores it, which this plugin's nodes need
 slug = "zizmor"
 name = "TAP zizmor"
 description = "GitHub Actions workflow audits, consumed offline onto the grid — zizmor's findings beside the workflows, jobs, rulesets and credentials they concern."
